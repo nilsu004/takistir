@@ -236,7 +236,9 @@ export function StoreProvider({ children }) {
         '/reviews',
         'POST',
         { productId, rating, comment },
-        'Your rating is published. Your comment is awaiting approval.',
+        comment.trim()
+          ? 'Your rating is published. Your comment is awaiting approval.'
+          : 'Your rating is published.',
       )
     ).error;
   }
@@ -286,7 +288,7 @@ export function StoreProvider({ children }) {
     if (
       checkoutClient.getSnapshot().pending ||
       checkoutClient.getSnapshot().uncertain ||
-      checkoutClient.getSnapshot().cleanupError
+      checkoutClient.getSnapshot().cartSyncError
     ) {
       setToast('Resolve your previous checkout before changing your cart.');
       return false;
@@ -417,7 +419,7 @@ export function StoreProvider({ children }) {
         toggleWishlist,
         placeOrder,
         checkout,
-        retryCheckoutCleanup: checkoutClient.retryCleanup,
+        retryCheckoutCartSync: checkoutClient.retryCartSync,
         acknowledgeCheckout: checkoutClient.acknowledgeReview,
         cancelOrder,
         requestReturn,

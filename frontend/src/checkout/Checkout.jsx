@@ -18,7 +18,7 @@ export function Checkout({ step }) {
     refreshCart,
     placeOrder,
     checkout,
-    retryCheckoutCleanup,
+    retryCheckoutCartSync,
     acknowledgeCheckout,
     busy,
   } = useStore();
@@ -106,16 +106,16 @@ export function Checkout({ step }) {
         </a>
       </main>
     );
-  if (checkout.cleanupError && checkout.order)
+  if (checkout.cartSyncError && checkout.order)
     return (
       <main className="container page checkout-page">
         <h1>Your order is already confirmed</h1>
         <Notice error>
-          Order {checkout.order.id} was created, but your cart could not be
-          updated. Do not place it again.
+          Order {checkout.order.id} is confirmed. Reload the cart to see its
+          current contents.
         </Notice>
         <div className="button-row">
-          <Button onClick={retryCheckoutCleanup}>Retry cart cleanup</Button>
+          <Button onClick={retryCheckoutCartSync}>Reload cart</Button>
           <a
             className="button button-secondary"
             href={`#/confirmation/${checkout.order.id}`}
@@ -222,7 +222,7 @@ export function Checkout({ step }) {
       )}
       {checkout.pending && (
         <p role="status">
-          Confirming your order and updating your cart. Please wait…
+          Confirming your order and loading your cart. Please wait…
         </p>
       )}
       <div className="checkout-layout">

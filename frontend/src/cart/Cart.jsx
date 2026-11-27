@@ -43,7 +43,7 @@ export function Cart() {
 
   const unavailable = cartItems.some((item) => !item.available);
   const locked =
-    checkout.pending || checkout.uncertain || !!checkout.cleanupError;
+    checkout.pending || checkout.uncertain || !!checkout.cartSyncError;
   return (
     <main
       className="container page cart-page"
@@ -217,7 +217,7 @@ export function Cart() {
                   )
                 }
               >
-                {cartBusy ? 'Updating cart…' : 'Continue to checkout'}
+                {cartBusy ? 'Loading cart…' : 'Continue to checkout'}
               </Button>
               {!user && (
                 <p className="muted small">

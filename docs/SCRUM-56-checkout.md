@@ -7,9 +7,9 @@
 - The payment screen captures the reviewed cart summary. Checkout reloads the server cart immediately before submitting; changed quantities, prices, availability or totals block submission until the customer reviews the updated cart/summary. Unavailable products stay visible; the address is preserved through errors.
 - Order errors appear inline. Request controls are disabled and synchronous guards prevent duplicate clicks. Order creation uses a server idempotency key.
 - If an order response is lost or a server error leaves its outcome unknown, checkout offers confirmation recovery with the same captured items/address/key, even if stock is now exhausted. It does not silently start a second order or replay a request automatically. Cart edits are blocked until this attempt is resolved.
-- After a confirmed order, checkout reloads the cart and removes purchased quantities only. Unrelated added products remain. Cleanup targets are recorded once per attempt, so a partial-cleanup retry does not subtract the same purchased quantities twice.
-- If cleanup fails, the confirmed order remains a success. The confirmation page shows the confirmed server total, the cleanup error and a cleanup-only retry button. A new payment is not submitted to fix a cart error.
-- Account changes discard the old account's checkout state and stale responses cannot clean another account's cart. Address and recovery state are in memory only.
+- SCRUM-55 removes purchased quantities on the server as part of order creation. Checkout reloads the resulting cart, preserving products and quantities added in other tabs.
+- If the cart read fails, the confirmation page still shows the confirmed order and server total. The retry button reloads the cart.
+- Account changes discard the old account's checkout state and stale responses cannot update another account's cart view. Address and recovery state are in memory only.
 
 ## Files and coordination
 
@@ -32,13 +32,12 @@ Run `npm run dev`, use the customer demo account, add an in-stock product, and c
 
 ## Automated verification
 
-`npm run check` runs all existing tests plus checkout tests, builds the frontend and checks formatting. Checkout cases cover address validation, reviewed quotes, unavailable stock, rejected/unknown outcomes, duplicate clicks, lost-success recovery, partial cleanup, unrelated additions, account changes and post-preflight price races. Integration tests run production frontend clients against the real API using fresh temporary PostgreSQL databases; they verify purchase-time prices, stock, address, cart cleanup and one order per retry key.
+`npm run check` runs all existing tests plus checkout tests, builds the frontend and checks formatting. Checkout cases cover address validation, reviewed quotes, unavailable stock, rejected/unknown outcomes, duplicate clicks, lost-success recovery, cart refresh failure, additions from other tabs, account changes and post-preflight price races. Integration tests run production frontend clients against the real API using fresh temporary PostgreSQL databases; they verify purchase-time prices, stock, address, atomic cart updates, preservation of later additions and one order per retry key.
 
-## Remaining backend boundaries (SCRUM-55)
+## Backend boundaries and verification
 
 Manual verification used Safari with a separate temporary PostgreSQL cluster. Delivery-field errors, profile-address prefill and the payment summary were checked. Changing the customer cart quantity through a second API session triggered summary review before an order could be submitted. After review, the browser confirmed the order with the new 2,500 TRY total and the API cart/header count became empty. The delivery form was visually inspected at increased zoom for a narrow layout; a native mobile-device test was not performed.
 
-- The existing `POST /api/orders` still accepts item IDs/quantities and does not consume the database cart. Order creation, stock decrease and paid-line cleanup need to be a single server transaction. Frontend cleanup cannot make cross-tab changes atomic, especially simultaneous changes to the same product's quantity.
 - The API does not accept a reviewed-price/version token. A price can change between final refresh and order creation. Checkout reports any different confirmed total rather than claiming the race was prevented. Production-style price-consent enforcement needs a server quote/version check returning a conflict before creation.
-- Retry keys and cleanup targets survive route navigation in the current app session, but not a full reload/browser close. Durable checkout recovery needs an authenticated server endpoint to look up an attempt by key (and/or server-side cart consumption). After an unknown outcome, check order history before beginning a new checkout after reloading.
+- Retry keys survive route navigation in the current app session. Durable checkout recovery after closing or reloading the browser needs an authenticated lookup by attempt key. After an unknown outcome, check order history before beginning a new checkout.
 - This remains mock payment. No real bank charge, invoice email or payment-provider verification is implemented here.

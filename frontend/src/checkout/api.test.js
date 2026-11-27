@@ -70,6 +70,7 @@ async function setup(t, options = {}) {
   });
   return {
     db,
+    request,
     cart,
     checkout,
     calls,
@@ -143,7 +144,7 @@ test('a lost real success response is retried with the same key and never reserv
   });
   await cart.add('TK-003', 6);
   assert((await checkout.submit(address, quote())).uncertain);
-  assert.equal(cart.getSnapshot().items[0].available, false);
+  assert.deepEqual(cart.getSnapshot().items, []);
   const result = await checkout.submit(address, null);
   assert(result.order);
   const posts = calls.filter((c) => c.path === '/orders');
@@ -165,20 +166,46 @@ test('a lost real success response is retried with the same key and never reserv
   );
   assert.deepEqual(cart.getSnapshot().items, []);
 });
-test('real cart cleanup can be retried independently after the order was confirmed', async (t) => {
+test('a second cart write after a real order is preserved by the checkout client', async (t) => {
+  let addAgain;
+  const { cart, checkout, calls, quote, request } = await setup(t, {
+    after: async (path) => {
+      if (path === '/orders') await addAgain();
+    },
+  });
+  addAgain = () =>
+    request('/cart/items/TK-001', { method: 'PUT', body: { qty: 2 } });
+  await cart.add('TK-001');
+  const result = await checkout.submit(address, quote());
+  assert(result.order);
+  assert.deepEqual(
+    cart.getSnapshot().items.map((item) => [item.id, item.qty]),
+    [['TK-001', 2]],
+  );
+  assert.equal(
+    calls.filter((c) => c.path.startsWith('/cart/items/') && c.method !== 'GET')
+      .length,
+    2,
+  );
+});
+test('real cart refresh can be retried independently after the order was confirmed', async (t) => {
+  let ordered = false;
   let fail = true;
   const { cart, checkout, calls, quote } = await setup(t, {
-    before: (path, { method }) => {
-      if (path.startsWith('/cart/items/') && method === 'DELETE' && fail)
-        throw new Error('Simulated cleanup outage');
+    after: (path) => {
+      if (path === '/orders') ordered = true;
+    },
+    before: (path) => {
+      if (path === '/cart' && ordered && fail)
+        throw new Error('Simulated cart read outage');
     },
   });
   await cart.add('TK-001');
   const result = await checkout.submit(address, quote());
   assert(result.order);
-  assert(result.cleanupError);
+  assert.match(result.cartSyncError, /cart read outage/);
   fail = false;
-  await checkout.retryCleanup();
+  await checkout.retryCartSync();
   assert.deepEqual(cart.getSnapshot().items, []);
   assert.equal(calls.filter((c) => c.path === '/orders').length, 1);
 });

@@ -53,8 +53,10 @@ async function setup(options = {}) {
     for (const paid of body.items) {
       const line = lines.find((i) => i.id === paid.id);
       line.stock -= paid.qty;
+      line.qty = Math.max(0, line.qty - paid.qty);
       line.available = line.qty <= line.stock;
     }
+    lines = lines.filter((line) => line.qty > 0);
     return result;
   }
   const request = async (path, args = {}) => {
@@ -177,7 +179,7 @@ test('a lost successful response reuses the original key even after stock is exh
     },
   });
   assert((await checkout.submit(address, quote())).uncertain);
-  assert.equal(cart.getSnapshot().items[0].available, false);
+  assert.deepEqual(cart.getSnapshot().items, []);
   const result = await checkout.submit({ ...address, street: 'Changed' }, null);
   assert.equal(result.order.id, 'TK-1');
   assert.equal(orders.size, 1);
@@ -200,25 +202,31 @@ test('double-clicks during submission send exactly one order request', async () 
   await first;
   assert.equal(calls.filter((c) => c.path === '/orders').length, 1);
 });
-test('cleanup failure never turns a confirmed order into a failed purchase', async () => {
+test('a cart refresh failure never turns a confirmed order into a failed purchase', async () => {
   let fail = true;
+  let ordered = false;
   const { checkout, cart, calls, orders, quote } = await setup({
-    before: (path, args) => {
-      if (args.method === 'DELETE' && fail) throw new Error('Cleanup offline');
+    post: (body, commit) => {
+      ordered = true;
+      return commit(body);
+    },
+    before: (path) => {
+      if (path === '/cart' && ordered && fail)
+        throw new Error('Cart read offline');
     },
   });
   const result = await checkout.submit(address, quote());
   assert(result.order);
-  assert.match(result.cleanupError, /Cleanup offline/);
+  assert.match(result.cartSyncError, /Cart read offline/);
   await checkout.submit(address, quote());
   assert.equal(orders.size, 1);
   fail = false;
-  await checkout.retryCleanup();
+  await checkout.retryCartSync();
   assert.deepEqual(cart.getSnapshot().items, []);
-  assert.equal(checkout.getSnapshot().cleanupError, '');
+  assert.equal(checkout.getSnapshot().cartSyncError, '');
   assert.equal(calls.filter((c) => c.path === '/orders').length, 1);
 });
-test('unrelated products added while placing the order survive cleanup', async () => {
+test('unrelated products added while placing the order stay in the cart', async () => {
   const { checkout, cart, quote } = await setup({
     post: (body, commit, server) => {
       const response = commit(body);
@@ -232,36 +240,22 @@ test('unrelated products added while placing the order survive cleanup', async (
     ['B'],
   );
 });
-test('retrying partial cleanup does not subtract purchased quantities twice', async () => {
-  let fail = true;
+test('checkout reads the cart without removing a purchased product added again after confirmation', async () => {
   const { checkout, cart, calls, quote } = await setup({
     items: [product({ qty: 2 }), product({ id: 'B' })],
     post: (body, commit, server) => {
       const response = commit(body);
-      server.setLines(
-        server.getLines().map((i) => (i.id === 'A' ? { ...i, qty: 4 } : i)),
-      );
+      server.setLines([product({ qty: 2, stock: 18 })]);
       return response;
     },
-    before: (path, args) => {
-      if (path === '/cart/items/B' && args.method === 'DELETE' && fail)
-        throw new Error('Offline');
-    },
   });
-  await checkout.submit(address, quote());
-  assert(checkout.getSnapshot().cleanupError);
-  assert.equal(cart.getSnapshot().items.find((i) => i.id === 'A').qty, 2);
-  fail = false;
-  await checkout.retryCleanup();
+  const result = await checkout.submit(address, quote());
+  assert(result.order);
   assert.deepEqual(
     cart.getSnapshot().items.map((i) => [i.id, i.qty]),
     [['A', 2]],
   );
-  assert.equal(
-    calls.filter((c) => c.path === '/cart/items/A' && c.method === 'PUT')
-      .length,
-    1,
-  );
+  assert(!calls.some((c) => ['PUT', 'DELETE'].includes(c.method)));
 });
 test('account changes invalidate in-flight checkout results without clearing another cart', async () => {
   const gate = deferred();

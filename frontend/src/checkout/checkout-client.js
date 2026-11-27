@@ -18,40 +18,17 @@ export function createCheckoutClient({
   const sameAccount = (id, scope) =>
     generation === scope && getUser()?.id === id;
 
-  async function cleanUp(scope) {
-    const current = attempt;
-    const refreshed = await cart.refresh({ force: true });
-    if (!sameAccount(current.userId, scope))
-      throw new Error('The account changed.');
-    if (!refreshed || refreshed.error)
-      throw new Error(refreshed?.error || 'Cannot load the cart.');
-    // Calculate cleanup targets once. Retrying cleanup must not subtract paid
-    // quantities twice, and unrelated products added in another tab stay put.
-    current.targets ??= current.items.map((paid) => {
-      const line = cart.getSnapshot().items.find((item) => item.id === paid.id);
-      return { id: paid.id, qty: Math.max(0, (line?.qty || 0) - paid.qty) };
-    });
-    for (const target of current.targets) {
-      const line = cart
-        .getSnapshot()
-        .items.find((item) => item.id === target.id);
-      if (!line || line.qty <= target.qty) continue;
-      const result = await cart.setQuantity(target.id, target.qty);
-      if (!sameAccount(current.userId, scope))
-        throw new Error('The account changed.');
-      if (result.error) {
-        const remaining = cart
-          .getSnapshot()
-          .items.find((item) => item.id === target.id);
-        if (
-          cart.getSnapshot().syncError ||
-          (remaining && remaining.qty > target.qty)
-        )
-          throw new Error(result.error);
-      }
+  async function syncConfirmedCart(userId, scope) {
+    // The order API removes purchased quantities in its transaction. Read
+    // the resulting cart so additions from other tabs remain untouched.
+    let error;
+    try {
+      const refreshed = await cart.refresh({ force: true });
+      error = refreshed?.error ?? 'Cannot load the cart.';
+    } catch (cause) {
+      error = cause.message;
     }
-    publish({ cleanupError: '' });
-    attempt = undefined;
+    if (sameAccount(userId, scope)) publish({ cartSyncError: error });
   }
 
   async function submit(input, reviewedQuote) {
@@ -60,8 +37,8 @@ export function createCheckoutClient({
     const user = getUser();
     if (user?.role !== 'customer')
       return { error: 'Sign in as a customer before placing an order.' };
-    if (state.cleanupError)
-      return { order: state.order, cleanupError: state.cleanupError };
+    if (state.cartSyncError)
+      return { order: state.order, cartSyncError: state.cartSyncError };
     const scope = generation;
     publish({
       pending: true,
@@ -139,15 +116,13 @@ export function createCheckoutClient({
         orderTotal !== attempt.quote.total
           ? 'The server confirmed a different total after the final stock/price check. The amount shown on this order is the confirmed amount.'
           : '';
+      attempt = undefined;
       applyState(response.state);
       publish({ order, uncertain: false, priceWarning });
-      try {
-        await cleanUp(scope);
-      } catch (error) {
-        if (sameAccount(user.id, scope))
-          publish({ cleanupError: error.message });
-      }
-      return { order, cleanupError: state.cleanupError, error: '' };
+      await syncConfirmedCart(user.id, scope);
+      if (!sameAccount(user.id, scope))
+        return { error: 'The account changed. Check your order history.' };
+      return { order, cartSyncError: state.cartSyncError, error: '' };
     } catch (error) {
       if (!sameAccount(user.id, scope))
         return { error: 'The account changed.' };
@@ -166,24 +141,19 @@ export function createCheckoutClient({
     }
   }
 
-  async function retryCleanup() {
-    if (
-      state.pending ||
-      !attempt ||
-      !state.order ||
-      getUser()?.id !== attempt.userId
-    )
+  async function retryCartSync() {
+    const userId = getUser()?.id;
+    if (state.pending || !state.order || !state.cartSyncError || !userId)
       return;
     const scope = generation;
     publish({ pending: true });
     try {
-      await cleanUp(scope);
-    } catch (error) {
-      if (scope === generation) publish({ cleanupError: error.message });
+      await syncConfirmedCart(userId, scope);
     } finally {
       if (scope === generation) publish({ pending: false });
     }
   }
+
   return {
     getSnapshot: () => state,
     subscribe(listener) {
@@ -191,7 +161,7 @@ export function createCheckoutClient({
       return () => listeners.delete(listener);
     },
     submit,
-    retryCleanup,
+    retryCartSync,
     acknowledgeReview() {
       if (!state.pending && !state.uncertain)
         publish({ error: '', reviewRequired: false });
@@ -212,7 +182,7 @@ function initialState() {
     reviewRequired: false,
     uncertain: false,
     order: null,
-    cleanupError: '',
+    cartSyncError: '',
     priceWarning: '',
   };
 }

@@ -35,7 +35,7 @@ Browser verification used the real API with a separate temporary PostgreSQL clus
 
 ## Backend dependency and checkout boundary
 
-The existing `POST /api/orders` endpoint still accepts item IDs/quantities and does not consume the database cart (SCRUM-55). To preserve the working checkout, the frontend clears the cart only after confirmed order creation and reports a clear failure without hiding the successful order. Atomic checkout-and-cart clearing remains backend work: closing the browser between these requests or concurrent changes in another tab are not an atomic operation. Full checkout/payment completion is tracked under SCRUM-56/59, rather than claimed complete by SCRUM-50.
+SCRUM-55 removes the purchased quantities from the customer cart in the same transaction that creates the order and decreases stock. After confirmation the frontend reloads the cart. If this read fails, the customer can reload it without submitting another order. Checkout and mock payment are tracked in SCRUM-56 and SCRUM-59.
 
 ## Coordination with Doğa
 

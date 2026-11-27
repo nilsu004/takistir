@@ -5,7 +5,7 @@ import { useStore } from './Store.jsx';
 export { Checkout } from './checkout/Checkout.jsx';
 
 export function Confirmation({ id }) {
-  const { orders, checkout, retryCheckoutCleanup } = useStore();
+  const { orders, checkout, retryCheckoutCartSync } = useStore();
   const order = orders.find((item) => item.id === id);
   if (!order)
     return (
@@ -43,16 +43,16 @@ export function Confirmation({ id }) {
       {checkout.order?.id === id && checkout.priceWarning && (
         <Notice>{checkout.priceWarning}</Notice>
       )}
-      {checkout.order?.id === id && checkout.cleanupError && (
+      {checkout.order?.id === id && checkout.cartSyncError && (
         <Notice error>
-          <strong>Your order is confirmed, but the cart needs updating</strong>
-          <p>{checkout.cleanupError}</p>
+          <strong>Your order is confirmed, but the cart needs reloading</strong>
+          <p>{checkout.cartSyncError}</p>
           <p>
-            Retrying this step only updates the cart; it does not place another
-            order.
+            Reloading the cart is safe. Your confirmed order is in your order
+            history.
           </p>
-          <Button secondary onClick={retryCheckoutCleanup}>
-            {checkout.pending ? 'Updating cart…' : 'Retry cart cleanup'}
+          <Button secondary onClick={retryCheckoutCartSync}>
+            {checkout.pending ? 'Loading cart…' : 'Reload cart'}
           </Button>
         </Notice>
       )}
