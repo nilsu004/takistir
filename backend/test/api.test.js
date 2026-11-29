@@ -460,6 +460,30 @@ test('only delivered purchases can be reviewed and moderation controls publicati
   );
 });
 
+test('rating without a comment publishes immediately and skips moderation', async (t) => {
+  const { manager, customer, guest } = await fixture(t);
+  const before = (await guest('/state')).body.state;
+  const beforeQueue = (await manager('/state')).body.state.reviews;
+
+  for (const body of [
+    { productId: 'TK-002', rating: 2 },
+    { productId: 'TK-002', rating: 4, comment: '   ' },
+  ]) {
+    assert.equal((await customer('/reviews', 'POST', body)).status, 200);
+  }
+
+  const after = (await guest('/state')).body.state;
+  const previousRating = before.products.find(
+    (p) => p.id === 'TK-002',
+  ).publishedRating;
+  const currentRating = after.products.find(
+    (p) => p.id === 'TK-002',
+  ).publishedRating;
+  assert.equal(currentRating.count, previousRating.count + 2);
+  assert.deepEqual(after.reviews, before.reviews);
+  assert.deepEqual((await manager('/state')).body.state.reviews, beforeQueue);
+});
+
 test('state persists after reconnecting to the database and passwords are hashed', async (t) => {
   const { db, url } = await freshDb(t);
   await db.query(

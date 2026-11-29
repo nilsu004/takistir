@@ -294,8 +294,8 @@ export function Product({ id }) {
               </select>
             </label>
             <label className="field">
-              Comment
-              <textarea name="comment" required maxLength={500} />
+              Comment (optional)
+              <textarea name="comment" maxLength={500} />
             </label>
             {reviewError && <Notice error>{reviewError}</Notice>}
             <Button type="submit">Submit review</Button>

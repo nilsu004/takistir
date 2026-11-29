@@ -179,7 +179,8 @@ export async function view(c, user) {
   );
   const { rows: reviewRows } = await c.query(
     `SELECT r.*, p.code FROM reviews r JOIN products p ON p.id = r.product_id
-     WHERE $1 OR r.status = 'Approved' OR r.customer_id = $2
+     WHERE r.comment <> ''
+       AND ($1 OR r.status = 'Approved' OR r.customer_id = $2)
      ORDER BY r.seq`,
     [isManager, user?.id ?? null],
   );
@@ -390,7 +391,7 @@ export async function updateStatus(c, id, status) {
 }
 export async function moderateReview(c, id, status) {
   const { rows } = await c.query(
-    'SELECT status FROM reviews WHERE id = $1 FOR UPDATE',
+    "SELECT status FROM reviews WHERE id = $1 AND comment <> '' FOR UPDATE",
     [id],
   );
   if (!rows.length) fail(404, 'Review not found.');
@@ -547,17 +548,13 @@ export async function submitReview(c, user, body) {
   if (!rows.length) fail(404, 'Product not found.');
   if (!Number.isInteger(body.rating) || body.rating < 1 || body.rating > 5)
     fail(400, 'Rating must be between 1 and 5.');
+  const comment = body.comment === undefined ? '' : body.comment;
+  if (typeof comment !== 'string' || comment.trim().length > 500)
+    fail(400, 'Comment must be text (maximum 500 characters).');
   await c.query(
     `INSERT INTO reviews (id, product_id, customer_id, author_name, rating, comment)
      VALUES ($1,$2,$3,$4,$5,$6)`,
-    [
-      randomUUID(),
-      rows[0].id,
-      user.id,
-      user.name,
-      body.rating,
-      text(body.comment, 'Comment', 500),
-    ],
+    [randomUUID(), rows[0].id, user.id, user.name, body.rating, comment.trim()],
   );
 }
 export async function requestReturn(c, user, id, selected) {
