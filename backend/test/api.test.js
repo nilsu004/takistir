@@ -534,6 +534,154 @@ test('a rating without a comment is published directly and skips moderation', as
   );
 });
 
+test('only a product manager can moderate comments', async (t) => {
+  const { manager, customer, guest, client } = await fixture(t);
+  const sales = client();
+  assert.equal(
+    (
+      await sales('/auth/login', 'POST', {
+        email: 'sales@takistir.local',
+        password: 'SalesDemo!24',
+      })
+    ).status,
+    200,
+  );
+  for (const [call, expected] of [
+    [guest, 401],
+    [customer, 403],
+    [sales, 403],
+  ]) {
+    assert.equal(
+      (
+        await call('/manager/reviews/RV-DEMO', 'PATCH', {
+          status: 'Approved',
+        })
+      ).status,
+      expected,
+    );
+  }
+  assert.equal(
+    (await manager('/state')).body.state.reviews.find(
+      (review) => review.id === 'RV-DEMO',
+    ).status,
+    'Pending',
+  );
+});
+
+test('invalid moderation decisions leave a pending comment unchanged', async (t) => {
+  const { manager } = await fixture(t);
+  for (const status of [
+    undefined,
+    null,
+    'Pending',
+    'approved',
+    '',
+    1,
+    ['Approved'],
+  ]) {
+    assert.equal(
+      (
+        await manager('/manager/reviews/RV-DEMO', 'PATCH', {
+          status,
+        })
+      ).status,
+      400,
+    );
+  }
+  assert.equal(
+    (await manager('/state')).body.state.reviews.find(
+      (review) => review.id === 'RV-DEMO',
+    ).status,
+    'Pending',
+  );
+  assert.equal(
+    (
+      await manager('/manager/reviews/missing', 'PATCH', {
+        status: 'Approved',
+      })
+    ).status,
+    404,
+  );
+});
+
+test('another customer cannot read pending or rejected comment text', async (t) => {
+  const { customer, manager, client, deliveredPurchase } = await fixture(t);
+  await deliveredPurchase('TK-002');
+  const secret = 'Private comment awaiting moderation';
+  assert.equal(
+    (
+      await customer('/reviews', 'POST', {
+        productId: 'TK-002',
+        rating: 2,
+        comment: secret,
+      })
+    ).status,
+    200,
+  );
+  const other = client();
+  assert.equal(
+    (
+      await other('/auth/register', 'POST', {
+        name: 'Other customer',
+        email: 'other-reviewer@example.com',
+        password: 'CustomerDemo!24',
+      })
+    ).status,
+    200,
+  );
+  const review = (await manager('/state')).body.state.reviews.find(
+    (row) => row.comment === secret,
+  );
+  const rating = (await other('/state')).body.state.products.find(
+    (row) => row.id === 'TK-002',
+  ).publishedRating;
+  assert(!JSON.stringify((await other('/state')).body).includes(secret));
+  assert(
+    (await customer('/state')).body.state.reviews.some(
+      (row) => row.id === review.id,
+    ),
+  );
+  assert.equal(
+    (
+      await manager(`/manager/reviews/${review.id}`, 'PATCH', {
+        status: 'Rejected',
+      })
+    ).status,
+    200,
+  );
+  const state = (await other('/state')).body.state;
+  assert(!JSON.stringify(state).includes(secret));
+  assert.deepEqual(
+    state.products.find((row) => row.id === 'TK-002').publishedRating,
+    rating,
+  );
+});
+
+test('concurrent conflicting moderation decisions publish one final outcome', async (t) => {
+  const { manager, guest } = await fixture(t);
+  const before = (await guest('/state')).body.state.products.find(
+    (row) => row.id === 'TK-002',
+  ).publishedRating;
+  const outcomes = await Promise.all(
+    ['Approved', 'Rejected'].map((status) =>
+      manager('/manager/reviews/RV-DEMO', 'PATCH', { status }),
+    ),
+  );
+  assert.deepEqual(outcomes.map((result) => result.status).sort(), [200, 409]);
+  const final = (await manager('/state')).body.state.reviews.find(
+    (row) => row.id === 'RV-DEMO',
+  );
+  const publicState = (await guest('/state')).body.state;
+  assert.equal(
+    publicState.reviews.some((row) => row.id === final.id),
+    final.status === 'Approved',
+  );
+  assert.deepEqual(
+    publicState.products.find((row) => row.id === 'TK-002').publishedRating,
+    before,
+  );
+});
+
 test('a customer can review a product once per delivered purchase', async (t) => {
   const { customer, deliveredPurchase } = await fixture(t);
   const review = (rating, comment) =>
