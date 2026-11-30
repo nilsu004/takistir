@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { recordMockPayment } from './mock-payments.js';
+import { loadInvoice, storeInvoice } from './invoices.js';
 import { returnEligible } from '../../shared/order-rules.js';
 import {
   canTransition,
@@ -136,8 +138,12 @@ export async function getProduct(c, id) {
 /** Orders with their items and return requests, in the API's shape. */
 async function loadOrders(c, whereSql, params) {
   const { rows: orders } = await c.query(
-    `SELECT o.*, u.name AS customer_name, u.email AS customer_email, r.id AS return_id, r.status AS return_status, r.amount AS return_amount, r.rejection_reason, r.received_at
-     FROM orders o JOIN users u ON u.id=o.customer_id LEFT JOIN return_requests r ON r.order_id = o.id
+    `SELECT o.*, COALESCE(v.customer_name, u.name) AS customer_name,
+       COALESCE(v.customer_email, u.email) AS customer_email,
+       r.id AS return_id, r.status AS return_status, r.amount AS return_amount, r.rejection_reason, r.received_at
+     FROM orders o JOIN users u ON u.id=o.customer_id
+     LEFT JOIN invoices v ON v.order_id = o.id
+     LEFT JOIN return_requests r ON r.order_id = o.id
      WHERE ${whereSql} ORDER BY o.seq DESC`,
     params,
   );
@@ -177,6 +183,7 @@ async function loadOrders(c, whereSql, params) {
       status: o.status,
       items: orderItems,
       address: o.delivery_address,
+      ...(o.delivery_phone ? { deliveryPhone: o.delivery_phone } : {}),
       ...(o.tracking_number ? { tracking: o.tracking_number } : {}),
       ...(o.return_id
         ? {
@@ -477,7 +484,9 @@ export async function orderFor(c, user, id, { lock = false } = {}) {
 }
 export async function invoiceFor(c, user, id) {
   await orderFor(c, user, id);
-  return (await loadOrders(c, 'o.id = $1', [id]))[0];
+  const order = (await loadOrders(c, 'o.id = $1', [id]))[0];
+  const invoice = await loadInvoice(c, id);
+  return { ...order, ...invoice };
 }
 
 async function existingCheckout(c, user, key) {
@@ -538,6 +547,10 @@ export async function placeOrder(c, user, body) {
   });
   const address = body.address || {};
   const line = `${text(address.name, 'Recipient')} · ${text(address.street, 'Street', 300)}, ${text(address.city, 'City')} ${text(address.postcode, 'Postcode', 20)}`;
+  if ([...line].length > 600)
+    fail(400, 'Delivery address must contain at most 600 characters.');
+  const phone =
+    address.phone == null ? null : text(address.phone, 'Delivery phone', 40);
   for (const item of items)
     await c.query(
       'UPDATE products SET stock_quantity = stock_quantity - $2 WHERE id = $1',
@@ -549,9 +562,10 @@ export async function placeOrder(c, user, body) {
     const n = (await c.query("SELECT nextval('order_number_seq') AS n")).rows[0]
       .n;
     const { rows } = await c.query(
-      `INSERT INTO orders (id, customer_id, delivery_id, delivery_address, checkout_key)
-       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING RETURNING id`,
-      [`TK-${n}`, user.id, `DL-TK-${n}`, line, key],
+      `INSERT INTO orders
+         (id, customer_id, delivery_id, delivery_address, checkout_key, delivery_phone)
+       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING RETURNING id`,
+      [`TK-${n}`, user.id, `DL-TK-${n}`, line, key, phone],
     );
     id = rows[0]?.id;
   }
@@ -571,6 +585,14 @@ export async function placeOrder(c, user, body) {
         item.cost,
       ],
     );
+  await recordMockPayment(c, {
+    customerId: user.id,
+    checkoutKey: key,
+    attemptKey: `order:${id}`,
+    outcome: 'succeeded',
+    orderId: id,
+  });
+  await storeInvoice(c, id);
   return id;
 }
 export async function cancelOrder(c, user, id) {
@@ -588,12 +610,17 @@ export async function cancelOrder(c, user, id) {
 }
 export async function submitReview(c, user, body) {
   customer(user);
+  // One review per delivered purchase: a customer who bought the product in
+  // three delivered orders may review it three times (team decision,
+  // SCRUM-69). The orders are locked so two reviews sent at the same time
+  // cannot both use the same purchase.
   const delivered = await c.query(
-    `SELECT 1 FROM orders o
+    `SELECT o.id FROM orders o
      JOIN order_items i ON i.order_id = o.id
      JOIN products p ON p.id = i.product_id
      WHERE o.customer_id = $1 AND o.status = 'Delivered' AND p.code = $2
-     LIMIT 1`,
+     ORDER BY o.id
+     FOR UPDATE OF o`,
     [user.id, typeof body.productId === 'string' ? body.productId : ''],
   );
   if (!delivered.rowCount)
@@ -605,16 +632,31 @@ export async function submitReview(c, user, body) {
   if (!rows.length) fail(404, 'Product not found.');
   if (!Number.isInteger(body.rating) || body.rating < 1 || body.rating > 5)
     fail(400, 'Rating must be between 1 and 5.');
+  // The comment is optional: a rating alone is published directly, while a
+  // comment waits for product manager approval (requirement 5).
+  const hasComment =
+    typeof body.comment === 'string' && body.comment.trim() !== '';
+  const comment = hasComment ? text(body.comment, 'Comment', 500) : null;
+  const { rows: used } = await c.query(
+    'SELECT count(*)::int AS n FROM reviews WHERE customer_id = $1 AND product_id = $2',
+    [user.id, rows[0].id],
+  );
+  if (used[0].n >= delivered.rowCount)
+    fail(
+      409,
+      'You have already reviewed each delivered purchase of this product.',
+    );
   await c.query(
-    `INSERT INTO reviews (id, product_id, customer_id, author_name, rating, comment)
-     VALUES ($1,$2,$3,$4,$5,$6)`,
+    `INSERT INTO reviews (id, product_id, customer_id, author_name, rating, comment, status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
     [
       randomUUID(),
       rows[0].id,
       user.id,
       user.name,
       body.rating,
-      text(body.comment, 'Comment', 500),
+      comment,
+      hasComment ? 'Pending' : 'Approved',
     ],
   );
 }

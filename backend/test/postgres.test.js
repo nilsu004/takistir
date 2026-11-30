@@ -111,7 +111,7 @@ test('seeding twice does not duplicate demo data', async (t) => {
 test('rows inserted without the new store columns get safe defaults (DB team seeds stay valid)', async (t) => {
   const { db } = await freshDb(t, { seed: false });
   const { rows } = await db.query(
-    `WITH c AS (INSERT INTO categories (name) VALUES ('Watches') RETURNING id)
+    `WITH c AS (INSERT INTO categories (name) VALUES ('Anklets') RETURNING id)
      INSERT INTO products (category_id, name, model, serial_number, description,
        stock_quantity, price, warranty_status, distributor)
      SELECT id, 'Classic Leather Watch', 'WTC-LTH-01', 'TKS-WTC-0001', 'Quartz',
@@ -174,6 +174,101 @@ test('an invalid delivery address rolls back the stock decrease', async (t) => {
   });
   assert.equal(r.status, 400);
   assert.equal(await stock('TK-002'), 8);
+});
+
+test('checkout validates the combined delivery address before saving the order', async (t) => {
+  const { db, newCustomer, stock } = await api(t);
+  const buyer = await newCustomer(1);
+  const order = {
+    key: 'long-address',
+    items: [{ id: 'TK-002', qty: 2 }],
+    address: {
+      name: 'N'.repeat(160),
+      street: 'S'.repeat(300),
+      city: 'C'.repeat(115),
+      postcode: '1'.repeat(20),
+    },
+  };
+
+  const rejected = await buyer('/orders', 'POST', order);
+  assert.equal(rejected.status, 400);
+  assert.match(rejected.body.error, /Delivery address.*600/);
+  const { rows } = await db.query(
+    'SELECT id FROM orders WHERE checkout_key = $1',
+    [order.key],
+  );
+  assert.deepEqual(rows, []);
+  assert.equal(await stock('TK-002'), 8);
+
+  // Remove one character to reach the 600-character storage limit.
+  order.address.city = order.address.city.slice(1);
+  const accepted = await buyer('/orders', 'POST', order);
+  assert.equal(accepted.status, 200);
+  const invoice = await buyer(`/orders/${accepted.body.data}/invoice`);
+  assert.equal(invoice.status, 200);
+  assert.equal(invoice.body.address.length, 600);
+  assert.equal(await stock('TK-002'), 6);
+});
+
+test('checkout saves the delivery phone and exposes it only with authorized orders', async (t) => {
+  const { db, client, newCustomer } = await api(t);
+  const [owner, other] = await Promise.all([newCustomer(1), newCustomer(2)]);
+  const phone = '+90 555 010 0020';
+  const placed = await owner('/orders', 'POST', {
+    key: 'delivery-contact',
+    items: [{ id: 'TK-001', qty: 1 }],
+    address: { ...address, phone: ` ${phone} ` },
+  });
+  assert.equal(placed.status, 200);
+  const id = placed.body.data;
+  const { rows } = await db.query(
+    'SELECT delivery_phone FROM orders WHERE id = $1',
+    [id],
+  );
+  assert.equal(rows[0].delivery_phone, phone);
+  const path = `/orders/${id}/invoice`;
+  const invoice = await owner(path);
+  assert.equal(invoice.status, 200);
+  assert.equal(invoice.body.deliveryPhone, phone);
+  assert.equal((await other(path)).status, 404);
+  assert.equal((await client()(path)).status, 401);
+  const otherState = await other('/state');
+  assert.deepEqual(otherState.body.state.orders, []);
+
+  const manager = client();
+  const login = await manager('/auth/login', 'POST', {
+    email: 'manager@takistir.local',
+    password: 'ManagerDemo!24',
+  });
+  assert.equal(login.status, 200);
+  const orders = login.body.state.orders;
+  assert.equal(orders.find((order) => order.id === id).deliveryPhone, phone);
+  assert.equal(
+    orders.find((order) => order.id === 'TK-1024').deliveryPhone,
+    undefined,
+  );
+});
+
+test('checkout rejects invalid delivery phone values without reducing stock', async (t) => {
+  const { newCustomer, stock } = await api(t);
+  const buyer = await newCustomer(1);
+  const order = {
+    key: 'invalid-delivery-phone',
+    items: [{ id: 'TK-001', qty: 1 }],
+  };
+  for (const phone of ['  ', '1'.repeat(41), 5550100020]) {
+    const response = await buyer('/orders', 'POST', {
+      ...order,
+      address: { ...address, phone },
+    });
+    assert.equal(response.status, 400);
+    assert.match(response.body.error, /Delivery phone/);
+  }
+  assert.equal(await stock('TK-001'), 12);
+  const accepted = await buyer('/orders', 'POST', { ...order, address });
+  assert.equal(accepted.status, 200);
+  const invoice = await buyer(`/orders/${accepted.body.data}/invoice`);
+  assert.equal(invoice.body.deliveryPhone, undefined);
 });
 
 test('many concurrent buyers: exactly the available stock is sold', async (t) => {
@@ -301,10 +396,12 @@ test('a deleted category with archived products keeps their history and can be r
     email: 'manager@takistir.local',
     password: 'ManagerDemo!24',
   });
-  assert.equal(
-    (await manager('/manager/products/TK-003', 'DELETE')).status,
-    200,
-  );
+  // A category can be removed only after all of its products are removed.
+  for (const id of ['TK-003', 'TK-005', 'TK-006', 'TK-007', 'TK-008'])
+    assert.equal(
+      (await manager(`/manager/products/${id}`, 'DELETE')).status,
+      200,
+    );
   assert.equal(
     (await manager('/manager/categories/Rings', 'DELETE')).status,
     200,
@@ -319,4 +416,23 @@ test('a deleted category with archived products keeps their history and can be r
   );
   state = (await manager('/state')).body.state;
   assert(state.categories.includes('rings'));
+});
+
+test('test databases are UTF8 and text limits count characters, not bytes', async (t) => {
+  const { db } = await freshDb(t, { seed: false });
+  const { rows } = await db.query(
+    'SELECT pg_encoding_to_char(encoding) AS enc FROM pg_database WHERE datname = current_database()',
+  );
+  assert.equal(rows[0].enc, 'UTF8');
+  // 160 Turkish characters fill users.name (VARCHAR(160)) exactly; under
+  // SQL_ASCII they would count as 320 bytes and be rejected.
+  await db.query(
+    `INSERT INTO users (id, name, email, role, password_hash)
+     VALUES ('UTF-1', $1, 'utf@example.com', 'customer', 'x:y')`,
+    ['Ş'.repeat(160)],
+  );
+  const stored = await db.query(
+    "SELECT length(name) AS chars FROM users WHERE id = 'UTF-1'",
+  );
+  assert.equal(stored.rows[0].chars, 160);
 });
