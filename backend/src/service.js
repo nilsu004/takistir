@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { recordMockPayment } from './mock-payments.js';
 import { loadInvoice, storeInvoice } from './invoices.js';
 import { returnEligible } from '../../shared/order-rules.js';
-import { canTransition, validateProduct } from '../../shared/catalog-rules.js';
+import {
+  canTransition,
+  productIdPattern,
+  validateProduct,
+} from '../../shared/catalog-rules.js';
 
 // PostgreSQL business rules. Every mutating function receives `c`, a client
 // that is already inside a transaction (see db.tx), so a thrown error rolls
@@ -61,6 +65,8 @@ function productFromRow(r) {
     stock: r.stock_quantity,
     rating: r.seed_rating,
     ratingCount: r.seed_rating_count,
+    publishedRatingCount: r.published_rating_count,
+    publishedRatingTotal: r.published_rating_total,
     // products.popularity is the imported starting value; sales add to it.
     popularity: r.popularity + (r.units_sold ?? 0),
     collection: r.collection,
@@ -74,6 +80,73 @@ function productFromRow(r) {
     ...(r.detail_image ? { detailImage: r.detail_image } : {}),
     archived: r.archived,
   };
+}
+
+const ratingColumns = `(SELECT COUNT(*)::int FROM reviews r WHERE r.product_id = p.id) AS published_rating_count,
+  (SELECT COALESCE(SUM(r.rating), 0)::int FROM reviews r WHERE r.product_id = p.id) AS published_rating_total`;
+
+// The same sales definition as the state snapshot: imported orders already
+// contribute to seeded popularity, cancelled orders do not count.
+const catalogSalesJoin = `LEFT JOIN (
+  SELECT i.product_id, sum(i.quantity) AS units_sold
+  FROM order_items i JOIN orders o ON o.id = i.order_id
+  WHERE o.status <> 'Cancelled' AND o.inventory_reserved
+  GROUP BY i.product_id
+) s ON s.product_id = p.id`;
+
+export async function listCategories(c) {
+  const { rows } = await c.query(
+    'SELECT name FROM categories WHERE NOT archived ORDER BY id',
+  );
+  return rows.map((row) => row.name);
+}
+
+const catalogSort = new Map([
+  ['price-asc', 'p.price ASC NULLS LAST, p.id'],
+  ['price-desc', 'p.price DESC NULLS LAST, p.id'],
+  ['popularity', '(p.popularity + COALESCE(s.units_sold, 0)) DESC, p.id'],
+]);
+
+export async function listProducts(c, { category, q, sort }) {
+  const categoryName =
+    category === undefined ? null : text(category, 'Category');
+  const search = q === undefined ? null : text(q, 'Search', 200);
+  const orderBy = sort === undefined ? 'p.id' : catalogSort.get(sort);
+  if (!orderBy) fail(400, 'Sort must be price-asc, price-desc, or popularity.');
+  const pattern = search && `%${search.replace(/[!%_]/g, '!$&')}%`;
+  const { rows } = await c.query(
+    `SELECT p.*, c.name AS category, ${ratingColumns},
+       COALESCE(s.units_sold, 0)::int AS units_sold
+     FROM products p JOIN categories c ON c.id = p.category_id
+     ${catalogSalesJoin}
+     WHERE NOT p.archived AND NOT c.archived
+       AND ($1::text IS NULL OR c.name = $1)
+       AND ($2::text IS NULL OR p.name ILIKE $2 ESCAPE '!' OR p.description ILIKE $2 ESCAPE '!')
+     ORDER BY ${orderBy}`,
+    [categoryName, pattern],
+  );
+  return rows.map(publicCatalogProduct);
+}
+
+function publicCatalogProduct(row) {
+  return {
+    ...productFromRow(row),
+    available: row.stock_quantity > 0 && row.price !== null,
+  };
+}
+
+export async function getProduct(c, id) {
+  if (!productIdPattern.test(id)) fail(400, 'Invalid product ID.');
+  const { rows } = await c.query(
+    `SELECT p.*, c.name AS category, ${ratingColumns},
+       COALESCE(s.units_sold, 0)::int AS units_sold
+     FROM products p JOIN categories c ON c.id = p.category_id
+     ${catalogSalesJoin}
+     WHERE p.code = $1 AND NOT p.archived AND NOT c.archived`,
+    [id],
+  );
+  if (!rows.length) fail(404, 'Product not found.');
+  return publicCatalogProduct(rows[0]);
 }
 
 /** Orders with their items and return requests, in the API's shape. */
@@ -163,9 +236,7 @@ export async function view(c, user) {
       )
     ).rows[0].v,
   );
-  const { rows: categoryRows } = await c.query(
-    'SELECT name FROM categories WHERE NOT archived ORDER BY id',
-  );
+  const categories = await listCategories(c);
   const orders = user
     ? await loadOrders(
         c,
@@ -176,8 +247,8 @@ export async function view(c, user) {
   const historicalIds = orders.flatMap((o) => o.items.map((i) => i.id));
   const { rows: productRows } = await c.query(
     `SELECT p.*, c.name AS category,
-       COALESCE(r.rating_count, 0)::int AS live_rating_count,
-       COALESCE(r.rating_sum, 0)::int AS live_rating_sum,
+       COALESCE(r.rating_count, 0)::int AS published_rating_count,
+       COALESCE(r.rating_sum, 0)::int AS published_rating_total,
        COALESCE(s.units_sold, 0)::int AS units_sold
      FROM products p JOIN categories c ON c.id = p.category_id
      LEFT JOIN (SELECT product_id, count(*) AS rating_count, sum(rating) AS rating_sum
@@ -220,13 +291,13 @@ export async function view(c, user) {
         : [],
     revision,
     user: publicUser(user),
-    categories: categoryRows.map((r) => r.name),
+    categories,
     products: productRows.map((row) => {
       const product = productFromRow(row);
-      const count = (product.ratingCount || 0) + row.live_rating_count;
+      const count = (product.ratingCount || 0) + row.published_rating_count;
       const sum =
         (product.rating || 0) * (product.ratingCount || 0) +
-        row.live_rating_sum;
+        row.published_rating_total;
       return {
         ...product,
         ...(isSales ? { cost: row.cost, listPrice: row.list_price } : {}),

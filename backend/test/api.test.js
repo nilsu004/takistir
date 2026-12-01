@@ -102,6 +102,70 @@ const checkout = {
   },
 };
 
+test('public product detail reads the product by code from PostgreSQL', async (t) => {
+  const { db, guest } = await fixture(t);
+  await db.query('UPDATE products SET stock_quantity = 7 WHERE code = $1', [
+    'TK-001',
+  ]);
+  const { status, body } = await guest('/products/TK-001');
+  assert.equal(status, 200);
+  assert.equal(body.id, 'TK-001');
+  assert.equal(body.stock, 7);
+});
+
+test('public product detail returns 404 for missing and archived products', async (t) => {
+  const { db, guest } = await fixture(t);
+  await db.query('UPDATE products SET archived = TRUE WHERE code = $1', [
+    'TK-001',
+  ]);
+  for (const id of ['TK-MISSING', 'TK-001'])
+    assert.equal((await guest(`/products/${id}`)).status, 404);
+});
+
+test('public product detail returns 400 for an invalid product code', async (t) => {
+  const { guest } = await fixture(t);
+  assert.equal((await guest('/products/TK_001')).status, 400);
+});
+
+test('public catalog popularity matches state and detail after sales and cancellation', async (t) => {
+  const { db, guest, customer } = await fixture(t);
+  // Give a stocked product enough sales to move it above the seeded leader.
+  await db.query(
+    "UPDATE products SET stock_quantity = 100 WHERE code = 'TK-002'",
+  );
+  const before = (await guest('/products?sort=popularity')).body.data;
+  const challenger = before.find((p) => p.id === 'TK-002');
+  const qty = before[0].popularity - challenger.popularity + 1;
+  const placed = await customer('/orders', 'POST', {
+    ...checkout,
+    payment: card(),
+    key: randomUUID(),
+    items: [{ id: 'TK-002', qty }],
+  });
+  assert.equal(placed.status, 200);
+  const sorted = (await guest('/products?sort=popularity')).body.data;
+  assert.equal(sorted[0].id, 'TK-002');
+  const detail = (await guest('/products/TK-002')).body;
+  const state = (await guest('/state')).body.state.products.find(
+    (p) => p.id === 'TK-002',
+  );
+  assert.equal(sorted[0].popularity, challenger.popularity + qty);
+  assert.equal(detail.popularity, state.popularity);
+  assert.equal(detail.popularity, sorted[0].popularity);
+  assert.equal(
+    (await customer(`/orders/${placed.body.data}/cancel`, 'POST')).status,
+    200,
+  );
+  assert.equal(
+    (await guest('/products/TK-002')).body.popularity,
+    challenger.popularity,
+  );
+  assert.deepEqual(
+    (await guest('/products?sort=popularity')).body.data.map((p) => p.id),
+    before.map((p) => p.id),
+  );
+});
+
 test('login, HttpOnly sessions, role boundaries, account isolation and logout', async (t) => {
   const { manager, customer, guest, client } = await fixture(t);
   assert.equal(
@@ -404,10 +468,51 @@ test('delivery transitions appear in customer history and survive product remova
   assert(invoice.address);
 });
 
-test('only delivered purchases can be reviewed and moderation controls publication', async (t) => {
+test('guests can browse, search and sort the catalog including sold-out products', async (t) => {
+  const { guest, manager } = await fixture(t);
+  const categories = await guest('/categories');
+  assert.equal(categories.status, 200);
+  const detail = await guest('/products/TK-001');
+  assert.equal(detail.status, 200);
+  assert(categories.body.data.includes(detail.body.category));
+  assert.equal(typeof detail.body.stock, 'number');
+  assert.equal((await guest('/products/missing')).status, 404);
+  const category = encodeURIComponent(detail.body.category);
+  const filtered = (await guest(`/products?category=${category}`)).body.data;
+  assert(filtered.some((p) => p.id === 'TK-001'));
+  assert(filtered.every((p) => p.category === detail.body.category));
+
+  await manager('/manager/products/TK-001/stock', 'PATCH', { stock: 0 });
+  const search = encodeURIComponent(detail.body.name.toLowerCase());
+  const matches = (await guest(`/products?q=${search}`)).body.data;
+  assert(
+    matches.some((p) => p.id === 'TK-001' && p.stock === 0 && !p.available),
+  );
+  for (const term of ['missing-catalog-term', '%', "' OR TRUE --"]) {
+    assert.deepEqual(
+      (await guest(`/products?q=${encodeURIComponent(term)}`)).body.data,
+      [],
+    );
+  }
+  for (const sort of ['price-asc', 'price-desc', 'popularity']) {
+    const result = await guest(`/products?sort=${sort}`);
+    assert.equal(result.status, 200);
+    const values = result.body.data.map((p) =>
+      sort === 'popularity' ? p.popularity : p.price,
+    );
+    assert.deepEqual(
+      values,
+      values.toSorted((a, b) => (sort === 'price-asc' ? a - b : b - a)),
+    );
+  }
+  assert.equal((await guest('/products?sort=invalid')).status, 400);
+  assert.equal((await guest('/products?q=a&q=b')).status, 400);
+});
+
+test('only delivered purchases can be reviewed and moderation controls comment publication', async (t) => {
   const { manager, customer, guest, deliveredPurchase } = await fixture(t);
-  // The seeded delivered order of TK-002 is already reviewed (RV-DEMO).
   await deliveredPurchase('TK-002');
+  const beforeProduct = (await guest('/products/TK-002')).body;
   assert.equal(
     (
       await customer('/reviews', 'POST', {
@@ -444,6 +549,17 @@ test('only delivered purchases can be reviewed and moderation controls publicati
   const review = (await manager('/state')).body.state.reviews.find(
     (r) => r.comment === 'A pending comment',
   );
+  const published = (await guest('/state')).body.state.products.find(
+    (p) => p.id === 'TK-002',
+  );
+  assert.equal(
+    published.publishedRatingCount,
+    beforeProduct.publishedRatingCount + 1,
+  );
+  assert.equal(
+    published.publishedRatingTotal,
+    beforeProduct.publishedRatingTotal + 1,
+  );
   assert(
     !(await guest('/state')).body.state.reviews.some((r) => r.id === review.id),
   );
@@ -461,6 +577,10 @@ test('only delivered purchases can be reviewed and moderation controls publicati
       pendingRating,
     );
   }
+  assert.equal(
+    (await guest('/products/TK-002')).body.publishedRatingCount,
+    published.publishedRatingCount,
+  );
   assert.equal(
     (
       await manager(`/manager/reviews/${review.id}`, 'PATCH', {
