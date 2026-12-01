@@ -21,6 +21,7 @@ import {
   removeCartItem,
   setCartItem,
 } from './cart.js';
+import { readCard, recordDeclinedPayment } from './mock-bank.js';
 import {
   addCategory,
   archiveProduct,
@@ -277,10 +278,33 @@ export function createApp({
     (c, r) => moderateReview(c, r.params.id, r.body?.status),
     'patch',
   );
+  // SCRUM-58: the mock bank decides before anything is saved. A declined card
+  // is recorded in its own transaction and the request ends with 402, so the
+  // order, stock and cart stay exactly as they were.
+  app.post('/api/orders', async (req, _res, next) => {
+    customer(req.user);
+    const body = req.body || {};
+    const card = readCard(body.payment);
+    if (!card.approved) {
+      const done = await db.query(
+        'SELECT 1 FROM orders WHERE customer_id = $1 AND checkout_key = $2',
+        [req.user.id, typeof body.key === 'string' ? body.key.trim() : ''],
+      );
+      // A checkout that already succeeded is answered by the handler below.
+      if (!done.rowCount) {
+        await db.tx((c) => recordDeclinedPayment(c, req.user, body, card.key));
+        fail(402, 'The bank declined this card. No charge was made.');
+      }
+    }
+    req.paymentKey = card.key;
+    next();
+  });
   // SCRUM-55: the order, the stock decrease and the cart update are one
   // transaction; if any step fails, none of them is saved.
   mutation('/api/orders', customer, async (c, r) => {
-    const id = await placeOrder(c, r.user, r.body || {});
+    const id = await placeOrder(c, r.user, r.body || {}, {
+      paymentKey: r.paymentKey,
+    });
     await removeOrderedItems(c, r.user.id, id);
     return id;
   });

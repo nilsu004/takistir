@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createApp } from '../src/app.js';
 import { products as seedProducts } from '../../shared/seed.js';
 import { freshDb, stopServer } from './postgres.js';
+import { card } from './payment.js';
 
 after(stopServer);
 
@@ -146,6 +147,7 @@ test('stock ledger: seed stock − bought + cancelled + approved returns', async
 
   async function buy(items) {
     const r = await customer('/orders', 'POST', {
+      payment: card(),
       key: randomUUID(),
       items,
       address,

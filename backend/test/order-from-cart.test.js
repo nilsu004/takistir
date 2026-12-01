@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createApp } from '../src/app.js';
 import { freshDb, stopServer } from './postgres.js';
+import { card } from './payment.js';
 
 after(stopServer);
 
@@ -43,7 +44,7 @@ async function setup(t) {
     call.lines = async () =>
       (await call('/cart')).body.items.map((i) => [i.id, i.qty]);
     call.order = (key, items) =>
-      call('/orders', 'POST', { key, items, address });
+      call('/orders', 'POST', { payment: card(), key, items, address });
     return call;
   }
   async function customer(n) {
@@ -128,6 +129,7 @@ test('an invalid address rolls back the order, stock and cart together', async (
   const buyer = await customer(1);
   await buyer.add('TK-002', 2);
   const r = await buyer('/orders', 'POST', {
+    payment: card(),
     key: 'bad-address',
     items: [{ id: 'TK-002', qty: 2 }],
     address: { ...address, city: '' },

@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from '../src/app.js';
 import { freshDb, stopServer } from './postgres.js';
 import { seedDemoData } from '../src/seed.js';
+import { card } from './payment.js';
 after(stopServer);
 const day = () => new Date().toISOString().slice(0, 10);
 const range = (date = day()) => `/sales/workspace?from=${date}&to=${date}`;
@@ -60,6 +61,7 @@ async function fixture(t) {
   }
   async function buy(qty = 1, code = 'TK-001') {
     const r = await customer('/orders', 'POST', {
+      payment: card(),
       key: randomUUID(),
       items: [{ id: code, qty }],
       address,

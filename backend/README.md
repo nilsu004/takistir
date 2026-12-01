@@ -36,7 +36,8 @@ Use **My account → Local test accounts** or enter these credentials. Use an in
 ### Schema
 
 Mock payment records and the SCRUM-58 storage contract are documented in
-[mock-payment-storage.md](../docs/mock-payment-storage.md).
+[mock-payment-storage.md](../docs/mock-payment-storage.md). The payment request,
+test cards and responses are in [mock-payment-handling.md](../docs/mock-payment-handling.md).
 
 Invoice snapshots and the SCRUM-61 email worker storage contract are documented in
 [invoice-storage.md](../docs/invoice-storage.md).
@@ -54,26 +55,26 @@ merge PR #19 before the delivery-phone PR #17.
 
 All state-changing requests require JSON and `X-Takistir-Request: 1`. Same-origin browser requests go through Vite; no cross-origin CORS access is enabled. Local frontend origins on ports 5173 and 5174 are accepted. Sessions use random opaque HttpOnly/SameSite=Strict cookies, SHA-256 token hashes in the `sessions` table, an eight-hour expiry and server-side logout invalidation. Passwords use salted scrypt hashes. The server assigns roles; self-registration can create only customers.
 
-| Method       | Endpoint                                                    | Access                                                       |
-| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------ |
-| GET          | `/api/health`                                               | Public                                                       |
-| GET          | `/api/state`                                                | Public catalog; private fields scoped to the current session |
-| POST         | `/api/auth/login`, `/api/auth/register`, `/api/auth/logout` | Session operations                                           |
-| PATCH        | `/api/profile`                                              | Signed-in account; name/email/address only                   |
-| POST         | `/api/manager/products`                                     | Product Manager                                              |
-| PUT / DELETE | `/api/manager/products/:id`                                 | Product Manager                                              |
-| PATCH        | `/api/manager/products/:id/stock`                           | Product Manager                                              |
-| POST         | `/api/manager/categories`                                   | Product Manager                                              |
-| DELETE       | `/api/manager/categories/:name`                             | Product Manager                                              |
-| PATCH        | `/api/manager/orders/:id/status`                            | Product Manager                                              |
-| PATCH        | `/api/manager/reviews/:id`                                  | Product Manager                                              |
-| POST         | `/api/orders`                                               | Customer; stock-checked mock checkout                        |
-| POST         | `/api/orders/:id/cancel`, `/api/orders/:id/returns`         | Owning customer                                              |
-| POST         | `/api/reviews`                                              | Customer with a delivered purchase                           |
-| GET          | `/api/orders/:id/invoice`                                   | Owning customer or Product Manager                           |
-| GET          | `/api/cart`                                                 | Guest (cookie) or customer; `{ items, total }`               |
-| PUT          | `/api/cart/items/:id`                                       | Guest or customer; body `{ qty }`; adds or sets quantity     |
-| DELETE       | `/api/cart/items/:id`, `/api/cart`                          | Guest or customer; removes one product / empties the cart    |
+| Method       | Endpoint                                                    | Access                                                                                                              |
+| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| GET          | `/api/health`                                               | Public                                                                                                              |
+| GET          | `/api/state`                                                | Public catalog; private fields scoped to the current session                                                        |
+| POST         | `/api/auth/login`, `/api/auth/register`, `/api/auth/logout` | Session operations                                                                                                  |
+| PATCH        | `/api/profile`                                              | Signed-in account; name/email/address only                                                                          |
+| POST         | `/api/manager/products`                                     | Product Manager                                                                                                     |
+| PUT / DELETE | `/api/manager/products/:id`                                 | Product Manager                                                                                                     |
+| PATCH        | `/api/manager/products/:id/stock`                           | Product Manager                                                                                                     |
+| POST         | `/api/manager/categories`                                   | Product Manager                                                                                                     |
+| DELETE       | `/api/manager/categories/:name`                             | Product Manager                                                                                                     |
+| PATCH        | `/api/manager/orders/:id/status`                            | Product Manager                                                                                                     |
+| PATCH        | `/api/manager/reviews/:id`                                  | Product Manager                                                                                                     |
+| POST         | `/api/orders`                                               | Customer; card checked by the mock bank, then stock-checked checkout ([SCRUM-58](../docs/mock-payment-handling.md)) |
+| POST         | `/api/orders/:id/cancel`, `/api/orders/:id/returns`         | Owning customer                                                                                                     |
+| POST         | `/api/reviews`                                              | Customer with a delivered purchase                                                                                  |
+| GET          | `/api/orders/:id/invoice`                                   | Owning customer or Product Manager                                                                                  |
+| GET          | `/api/cart`                                                 | Guest (cookie) or customer; `{ items, total }`                                                                      |
+| PUT          | `/api/cart/items/:id`                                       | Guest or customer; body `{ qty }`; adds or sets quantity                                                            |
+| DELETE       | `/api/cart/items/:id`, `/api/cart`                          | Guest or customer; removes one product / empties the cart                                                           |
 
 Mutations return `{ data, state }`; the state has a revision and is filtered by role/ownership. No password hashes, session tokens, other customers' orders or unapproved reviews are exposed to public clients. Catalog and order views refresh every three seconds and on window focus. A disconnected UI displays an API error instead of silently switching to independent demo data.
 
