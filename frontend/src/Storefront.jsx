@@ -391,7 +391,7 @@ export function Info({ section }) {
     ],
     privacy: [
       'Privacy',
-      'Your cart is stored by the API; guests use a browser cookie and signed-in customers use their account. Your wishlist is stored in this browser. Card details are never sent to or stored by the API.',
+      'Your cart is stored by the API; guests use a browser cookie and signed-in customers use their account. Your wishlist is stored in this browser. The API checks demo card details for payment and does not store them.',
     ],
   }[section];
   if (!content)

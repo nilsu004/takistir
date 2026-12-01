@@ -15,6 +15,12 @@ const address = {
   postcode: '34000',
   phone: '+90 555 010 20 30',
 };
+const payment = {
+  cardholder: 'Deniz Yılmaz',
+  number: '4242 4242 4242 4242',
+  expiry: '12/40',
+  cvc: '123',
+};
 async function setup(t, options = {}) {
   const { db } = await freshDb(t);
   const server = createApp({ db }).listen(0, '127.0.0.1');
@@ -86,10 +92,9 @@ test('real checkout confirms purchase-time prices/address, decreases stock and e
     {
       ...address,
       street: '  Test Sokak 56  ',
-      cardnumber: '4242424242424242',
-      securitycode: '123',
     },
     quote(),
+    payment,
   );
   assert.equal(result.error, '');
   assert.equal(result.order.items[0].price, 1250);
@@ -101,21 +106,21 @@ test('real checkout confirms purchase-time prices/address, decreases stock and e
     10,
   );
   assert.deepEqual(cart.getSnapshot().items, []);
-  assert.deepEqual(
-    Object.keys(calls.find((c) => c.path === '/orders').body).sort(),
-    ['address', 'items', 'key'],
-  );
-  assert.deepEqual(
-    calls.find((c) => c.path === '/orders').body.address,
+  const body = calls.find((c) => c.path === '/orders').body;
+  assert.deepEqual(body, {
     address,
-  );
+    items: [{ id: 'TK-001', qty: 2 }],
+    key: body.key,
+    payment: { ...payment, key: body.payment.key },
+  });
+  assert.notEqual(body.key, body.payment.key);
 });
 test('real stock changes before payment block ordering and leave the cart visible', async (t) => {
   const { db, cart, checkout, calls, quote } = await setup(t);
   await cart.add('TK-003', 2);
   const reviewed = quote();
   await db.query("UPDATE products SET stock_quantity=1 WHERE code='TK-003'");
-  const result = await checkout.submit(address, reviewed);
+  const result = await checkout.submit(address, reviewed, payment);
   assert.match(result.error, /Stock or availability/);
   assert.equal(cart.getSnapshot().items[0].qty, 2);
   assert.equal(cart.getSnapshot().items[0].available, false);
@@ -126,15 +131,15 @@ test('real price changes require a reviewed quote before using the new price', a
   await cart.add('TK-001');
   const reviewed = quote();
   await db.query("UPDATE products SET price=1300 WHERE code='TK-001'");
-  assert((await checkout.submit(address, reviewed)).reviewRequired);
+  assert((await checkout.submit(address, reviewed, payment)).reviewRequired);
   assert(!calls.some((c) => c.path === '/orders'));
   checkout.acknowledgeReview();
   assert.equal(
-    (await checkout.submit(address, quote())).order.items[0].price,
+    (await checkout.submit(address, quote(), payment)).order.items[0].price,
     1300,
   );
 });
-test('a lost real success response is retried with the same key and never reserves stock twice', async (t) => {
+test('a lost real success response reuses both keys and never reserves stock twice', async (t) => {
   let lose = true;
   const { db, cart, checkout, calls, quote } = await setup(t, {
     after: (path) => {
@@ -145,13 +150,14 @@ test('a lost real success response is retried with the same key and never reserv
     },
   });
   await cart.add('TK-003', 6);
-  assert((await checkout.submit(address, quote())).uncertain);
+  assert((await checkout.submit(address, quote(), payment)).uncertain);
   assert.deepEqual(cart.getSnapshot().items, []);
   const result = await checkout.submit(address, null);
   assert(result.order);
   const posts = calls.filter((c) => c.path === '/orders');
   assert.equal(posts.length, 2);
   assert.equal(posts[0].body.key, posts[1].body.key);
+  assert.equal(posts[0].body.payment.key, posts[1].body.payment.key);
   assert.equal(
     (
       await db.query(
@@ -178,7 +184,7 @@ test('a second cart write after a real order is preserved by the checkout client
   addAgain = () =>
     request('/cart/items/TK-001', { method: 'PUT', body: { qty: 2 } });
   await cart.add('TK-001');
-  const result = await checkout.submit(address, quote());
+  const result = await checkout.submit(address, quote(), payment);
   assert(result.order);
   assert.deepEqual(
     cart.getSnapshot().items.map((item) => [item.id, item.qty]),
@@ -203,7 +209,7 @@ test('real cart refresh can be retried independently after the order was confirm
     },
   });
   await cart.add('TK-001');
-  const result = await checkout.submit(address, quote());
+  const result = await checkout.submit(address, quote(), payment);
   assert(result.order);
   assert.match(result.cartSyncError, /cart read outage/);
   fail = false;

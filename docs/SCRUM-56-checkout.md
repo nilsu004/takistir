@@ -3,10 +3,10 @@
 ## Implemented frontend behavior
 
 - Checkout uses the same server-owned cart lines, availability and total as the cart page. The delivery form starts from the saved checkout address or the customer's profile address. Required fields are trimmed and validated against the API limits, including the 600-character complete delivery-address limit.
-- Only recipient, street, city and postcode are sent as delivery data. The former phone input was not persisted by the API and is no longer required/collected in checkout. Card fields remain an explicitly labeled demo and are neither sent to the API nor stored in application/browser state.
+- Checkout sends the recipient, street, city, postcode and phone. The payment form uses test cards and sends their details to the order API for the SCRUM-58 mock bank. The card details are kept in the form and in memory for the current payment attempt.
 - The payment screen captures the reviewed cart summary. Checkout reloads the server cart immediately before submitting; changed quantities, prices, availability or totals block submission until the customer reviews the updated cart/summary. Unavailable products stay visible; the address is preserved through errors.
 - Order errors appear inline. Request controls are disabled and synchronous guards prevent duplicate clicks. Order creation uses a server idempotency key.
-- If an order response is lost or a server error leaves its outcome unknown, checkout offers confirmation recovery with the same captured items/address/key, even if stock is now exhausted. It does not silently start a second order or replay a request automatically. Cart edits are blocked until this attempt is resolved.
+- If an order response is lost or a server error leaves its outcome unknown, checkout offers confirmation recovery with the same captured items, address, card fields and checkout and payment keys, even if stock is now exhausted. It does not silently start a second order or replay a request automatically. Cart edits are blocked until this attempt is resolved.
 - SCRUM-55 removes purchased quantities on the server as part of order creation. Checkout reloads the resulting cart, preserving products and quantities added in other tabs.
 - If the cart read fails, the confirmation page still shows the confirmed order and server total. The retry button reloads the cart.
 - Account changes discard the old account's checkout state and stale responses cannot update another account's cart view. Address and recovery state are in memory only.
@@ -27,7 +27,7 @@ Run `npm run dev`, use the customer demo account, add an in-stock product, and c
 2. Change a product's stock from a separate Product Manager browser profile. Checkout should show unavailable quantities and link back to the cart, retaining the delivery address.
 3. Change a price before final submission (the automated test changes it in an isolated test database). Checkout must reload the cart, show the new total, and require review before placing the order.
 4. Enter sample card details, place a demo order and verify the confirmation total, order history, stock decrease and cleared purchased lines. Refresh the cart page to confirm the API cart was actually updated.
-5. Use **Preview payment error** to show the existing demo failure state without creating an order. Normal API failures also have inline error feedback.
+5. With the SCRUM-58 mock bank enabled, submit the declined test card. Confirm the inline bank error and preserved cart, then retry with the approved test card.
 6. Check delivery/payment and recovery layouts at narrow widths and use the keyboard to reach inputs and actions.
 
 ## Automated verification

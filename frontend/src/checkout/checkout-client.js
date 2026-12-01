@@ -31,7 +31,7 @@ export function createCheckoutClient({
     if (sameAccount(userId, scope)) publish({ cartSyncError: error });
   }
 
-  async function submit(input, reviewedQuote) {
+  async function submit(input, reviewedQuote, payment) {
     if (state.pending)
       return { error: 'Your order is already being submitted.' };
     const user = getUser();
@@ -45,6 +45,7 @@ export function createCheckoutClient({
       error: '',
       fieldErrors: {},
       reviewRequired: false,
+      paymentDeclined: false,
     });
     if (!state.uncertain) publish({ order: null, priceWarning: '' });
     let sent = false;
@@ -58,6 +59,7 @@ export function createCheckoutClient({
             fieldErrors: errors,
           };
         }
+        if (!payment) throw new Error('Enter your demo card details.');
         const refreshed = await cart.refresh({ force: true });
         if (!sameAccount(user.id, scope))
           throw new Error('The account changed.');
@@ -77,9 +79,11 @@ export function createCheckoutClient({
             'Your cart or total has changed. Review the updated summary before placing your order.',
           );
         }
+        const { cardholder, number, expiry, cvc } = payment;
         attempt = {
           userId: user.id,
           key: makeKey(),
+          payment: { key: makeKey(), cardholder, number, expiry, cvc },
           address,
           quote: reviewedQuote,
           items: currentCart.items.map(({ id, qty }) => ({ id, qty })),
@@ -94,6 +98,7 @@ export function createCheckoutClient({
           items: attempt.items,
           address: attempt.address,
           key: attempt.key,
+          payment: attempt.payment,
         },
       });
       if (!sameAccount(user.id, scope))
@@ -127,9 +132,14 @@ export function createCheckoutClient({
       if (!sameAccount(user.id, scope))
         return { error: 'The account changed.' };
       const uncertain =
-        sent && ![400, 401, 403, 404, 409, 422, 429].includes(error.status);
-      publish({ error: error.message, uncertain });
+        sent &&
+        ![400, 401, 402, 403, 404, 409, 422, 429].includes(error.status);
       if (sent && !uncertain) attempt = undefined;
+      publish({
+        error: error.message,
+        uncertain,
+        paymentDeclined: sent && error.status === 402,
+      });
       await cart.refresh({ force: true });
       return {
         error: error.message,
@@ -181,6 +191,7 @@ function initialState() {
     fieldErrors: {},
     reviewRequired: false,
     uncertain: false,
+    paymentDeclined: false,
     order: null,
     cartSyncError: '',
     priceWarning: '',

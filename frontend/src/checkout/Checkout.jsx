@@ -25,7 +25,6 @@ export function Checkout({ step }) {
   const [reviewed, setReviewed] = useState(null);
   const [errors, setErrors] = useState({});
   const [requestError, setRequestError] = useState('');
-  const [paymentFailed, setPaymentFailed] = useState(false);
   const form = useRef(null);
   const mounted = useRef(true);
   const submitting = useRef(false);
@@ -55,7 +54,17 @@ export function Checkout({ step }) {
     submitting.current = true;
     setRequestError('');
     try {
-      const result = await placeOrder(reviewed);
+      let card;
+      if (event) {
+        const fields = new FormData(event.currentTarget);
+        card = {
+          cardholder: fields.get('cardholder'),
+          number: fields.get('cardnumber'),
+          expiry: fields.get('expiry'),
+          cvc: fields.get('securitycode'),
+        };
+      }
+      const result = await placeOrder(reviewed, card);
       if (!mounted.current) return;
       if (result.order) navigate(`/confirmation/${result.order.id}`);
       else {
@@ -164,10 +173,13 @@ export function Checkout({ step }) {
         / Payment
       </p>
       <h1>{payment ? 'Payment' : 'Delivery address'}</h1>
-      <Notice>
-        Demo checkout — no payment is processed and no card details are saved or
-        sent.
-      </Notice>
+      {payment && (
+        <Notice>
+          Use test cards only. The mock bank approves 4242 4242 4242 4242 and
+          declines 4000 0000 0000 0002. Enter a future expiry date and a sample
+          security code. Card details are not stored.
+        </Notice>
+      )}
       {cartSyncError && (
         <Notice error>
           <p>{cartSyncError}</p>
@@ -215,7 +227,11 @@ export function Checkout({ step }) {
       )}
       {(requestError || checkout.error) && !checkout.reviewRequired && (
         <Notice error>
-          <strong>Order was not confirmed</strong>
+          <strong>
+            {checkout.paymentDeclined
+              ? 'Payment failed'
+              : 'Order was not confirmed'}
+          </strong>
           <p>{requestError || checkout.error}</p>
           <p>Your delivery address and cart have been kept.</p>
         </Notice>
@@ -228,15 +244,6 @@ export function Checkout({ step }) {
       <div className="checkout-layout">
         {payment ? (
           <section>
-            {paymentFailed && (
-              <Notice error>
-                <strong>Demo payment failed</strong>
-                <p>
-                  No order was sent. Your delivery address and cart have been
-                  kept.
-                </p>
-              </Notice>
-            )}
             <form className="panel form-stack" onSubmit={pay}>
               <fieldset className="checkout-fields form-stack" disabled={busy}>
                 <Field
@@ -245,7 +252,7 @@ export function Checkout({ step }) {
                   autoComplete="off"
                   defaultValue={user.name}
                   required
-                  maxLength={160}
+                  maxLength={100}
                 />
                 <Field
                   label="Card number"
@@ -253,9 +260,9 @@ export function Checkout({ step }) {
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="4242 4242 4242 4242"
-                  pattern="[0-9 ]{13,23}"
-                  title="Use a sample card number with 13–19 digits."
-                  maxLength={23}
+                  pattern="[0-9 \-]{13,37}"
+                  title="Use a sample card number with 13–19 digits. Spaces and dashes are allowed."
+                  maxLength={37}
                   required
                 />
                 <div className="form-row">
@@ -265,7 +272,7 @@ export function Checkout({ step }) {
                     placeholder="MM / YY"
                     inputMode="numeric"
                     autoComplete="off"
-                    pattern="(0[1-9]|1[0-2])\s?/?\s?[0-9]{2}"
+                    pattern="(0[1-9]|1[0-2])\s*/\s*[0-9]{2}"
                     title="Enter an expiry date in MM / YY format."
                     required
                   />
@@ -289,7 +296,7 @@ export function Checkout({ step }) {
                 >
                   {checkout.pending
                     ? 'Placing order…'
-                    : paymentFailed
+                    : checkout.paymentDeclined
                       ? 'Try demo payment again'
                       : 'Place demo order'}{' '}
                   · {money(total)}
@@ -305,13 +312,6 @@ export function Checkout({ step }) {
                 </a>
               </fieldset>
             </form>
-            <details className="preview-tools">
-              <summary>Preview payment error</summary>
-              <p>Show the demo failure state without submitting an order.</p>
-              <Button secondary onClick={() => setPaymentFailed(true)}>
-                Show payment failed
-              </Button>
-            </details>
           </section>
         ) : (
           <form

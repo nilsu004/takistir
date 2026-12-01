@@ -17,7 +17,7 @@ The customer storefront and Product Manager share the same API through `src/Stor
 
 Run `npm run dev` at the repository root and open <http://127.0.0.1:5173>. Both frontend and backend must run. Vite proxies `/api` to port 3001. Backend connection errors are displayed rather than falling back to independent demo state. The client refreshes shared data every three seconds and on focus.
 
-Use **My account → Local test accounts** to select a role. Managers are directed to their respective workspaces. Use an incognito window or separate browser profile to test another role simultaneously. Guest carts use an HttpOnly cookie. Customer carts and wishlists belong to the account, and discount notifications are stored by the API. Mock payment card fields are not sent to the server.
+Use **My account → Local test accounts** to select a role. Managers are directed to their respective workspaces. Use an incognito window or separate browser profile to test another role simultaneously. Guest carts use an HttpOnly cookie. Customer carts and wishlists belong to the account, and discount notifications are stored by the API. Checkout sends test card details to the order API for mock payment. Card details are kept only in the form and in memory while the attempt can be submitted or retried.
 
 The cart supports API-backed additions, quantity changes, removal and clearing, server-calculated totals, loading/retry states and unavailable items. See [SCRUM-50 verification and limits](../docs/SCRUM-50-cart.md). Old preview-only localStorage carts are not imported into the server cart.
 
