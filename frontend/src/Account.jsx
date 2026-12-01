@@ -8,6 +8,8 @@ import {
 } from './components.jsx';
 import { displayDate, money, navigate, returnEligible } from './data.js';
 import { useStore } from './Store.jsx';
+import { useApiResource } from './use-api-resource.js';
+import { ordersPath } from './orders/orders-client.js';
 
 export { Login } from './auth/Login.jsx';
 
@@ -122,68 +124,106 @@ export function Profile() {
 }
 
 export function Orders() {
-  const { orders } = useStore();
+  const { user } = useStore();
+  const [filter, setFilter] = useState('All');
+  const { data, loading, error } = useApiResource(
+    ordersPath('/orders', { status: filter }),
+    user?.id,
+  );
+  const orders = data || [];
   return (
     <AccountShell active="Orders">
       <h1>Order history</h1>
-      <p className="muted">
-        Example orders are included so you can explore each status.
-      </p>
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Order</th>
-              <th>Date</th>
-              <th>Total</th>
-              <th>Status</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.map((order) => (
-              <tr key={order.id}>
-                <td>#{order.id}</td>
-                <td>{displayDate(order.date)}</td>
-                <td>
-                  {money(
-                    order.items.reduce(
-                      (sum, item) => sum + item.price * item.qty,
-                      0,
-                    ),
-                  )}
-                </td>
-                <td>
-                  <span
-                    className={`badge ${order.status.toLowerCase().replaceAll(' ', '-')}`}
-                  >
-                    {order.status}
-                  </span>
-                </td>
-                <td>
-                  <a className="text-button" href={`#/orders/${order.id}`}>
-                    View order →
-                  </a>
-                </td>
+      <label className="field">
+        Order status
+        <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+          {['All', 'Processing', 'In transit', 'Delivered', 'Cancelled'].map(
+            (s) => (
+              <option key={s}>{s}</option>
+            ),
+          )}
+        </select>
+      </label>
+      {loading ? (
+        <Notice>Loading orders…</Notice>
+      ) : error ? (
+        <Notice error>{error.message}</Notice>
+      ) : !orders.length ? (
+        <EmptyState title="No orders yet" />
+      ) : (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Date</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Status</th>
+                <th>Delivery</th>
+                <th>Details</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {orders.map((order) => (
+                <tr key={order.id}>
+                  <td>#{order.id}</td>
+                  <td>{displayDate(order.date)}</td>
+                  <td>{order.items.reduce((n, item) => n + item.qty, 0)}</td>
+                  <td>{money(order.total)}</td>
+                  <td>
+                    <span
+                      className={`badge ${order.status.toLowerCase().replaceAll(' ', '-')}`}
+                    >
+                      {order.status}
+                    </span>
+                  </td>
+                  <td>{order.completed ? 'Delivered' : 'Not delivered yet'}</td>
+                  <td>
+                    <a
+                      className="text-button"
+                      href={`#/orders/${encodeURIComponent(order.id)}`}
+                    >
+                      View order →
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </AccountShell>
   );
 }
 
 export function Order({ id }) {
   const {
-    orders,
+    user,
     allProducts: products,
     cancelOrder,
     requestReturn,
   } = useStore();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
-  const order = orders.find((item) => item.id === id);
+  const { data, loading, error, reload } = useApiResource(
+    `/orders/${encodeURIComponent(id)}`,
+    user?.id,
+  );
+  const [actionError, setActionError] = useState('');
+  const order = data;
+  if (loading)
+    return (
+      <AccountShell active="Orders">
+        <Notice>Loading order…</Notice>
+      </AccountShell>
+    );
+  if (error && error.status !== 404)
+    return (
+      <AccountShell active="Orders">
+        <Notice error>{error.message}</Notice>
+      </AccountShell>
+    );
   if (!order)
     return (
       <AccountShell active="Orders">
@@ -205,22 +245,27 @@ export function Order({ id }) {
         <span className="badge">{order.status}</span>
       </div>
       <p className="muted">Purchased {displayDate(order.date)}</p>
-      <div className="order-progress" aria-label="Order progress">
-        {['Processing', 'In transit', 'Delivered'].map((status, index) => (
-          <div
-            className={
-              index <=
-              ['Processing', 'In transit', 'Delivered'].indexOf(order.status)
-                ? 'completed'
-                : ''
-            }
-            key={status}
-          >
-            <span>{index + 1}</span>
-            {status}
-          </div>
-        ))}
-      </div>
+      {order.status === 'Cancelled' ? (
+        <Notice>This order was cancelled.</Notice>
+      ) : (
+        <div className="order-progress" aria-label="Order progress">
+          {['Processing', 'In transit', 'Delivered'].map((status, index) => (
+            <div
+              className={
+                index <=
+                ['Processing', 'In transit', 'Delivered'].indexOf(order.status)
+                  ? 'completed'
+                  : ''
+              }
+              key={status}
+            >
+              <span>{index + 1}</span>
+              {status}
+            </div>
+          ))}
+        </div>
+      )}
+      {actionError && <Notice error>{actionError}</Notice>}
       <div className="panel">
         <h2>Items</h2>
         {order.items.map((item) => {
@@ -246,16 +291,15 @@ export function Order({ id }) {
         })}
         <div className="summary-line summary-total">
           <strong>Total paid</strong>
-          <strong>
-            {money(
-              order.items.reduce((sum, item) => sum + item.qty * item.price, 0),
-            )}
-          </strong>
+          <strong>{money(order.total)}</strong>
         </div>
       </div>
       <div className="panel">
         <h2>Delivery</h2>
+        <p>Delivery ID: {order.deliveryId}</p>
+        <p>{order.completed ? 'Delivered' : 'Not delivered yet'}</p>
         <p>{order.address}</p>
+        {order.deliveryPhone && <p>Phone: {order.deliveryPhone}</p>}
         {order.tracking && (
           <p className="muted">Tracking ID: {order.tracking}</p>
         )}
@@ -281,9 +325,13 @@ export function Order({ id }) {
           <p>The order has not shipped yet.</p>
           <div className="button-row">
             <Button
-              onClick={() => {
-                cancelOrder(id);
-                setCancelOpen(false);
+              onClick={async () => {
+                const failure = await cancelOrder(id);
+                setActionError(failure || '');
+                if (!failure) {
+                  setCancelOpen(false);
+                  reload();
+                }
               }}
             >
               Confirm cancellation
@@ -306,8 +354,16 @@ export function Order({ id }) {
                 .filter((item) => data.has(item.id))
                 .map((item) => [item.id, Number(data.get(`${item.id}-qty`))]),
             );
-            if (await requestReturn(id, selected)) setReturnOpen(false);
-            else form.querySelector('input[type="checkbox"]')?.focus();
+            if (await requestReturn(id, selected)) {
+              setReturnOpen(false);
+              setActionError('');
+              reload();
+            } else {
+              setActionError(
+                'The return request could not be submitted. Please try again.',
+              );
+              form.querySelector('input[type="checkbox"]')?.focus();
+            }
           }}
         >
           <h2>Select items to return</h2>
