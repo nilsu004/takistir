@@ -76,7 +76,7 @@ async function fixture(t) {
       );
     return r.body.data;
   }
-  return { db, client, manager, customer, guest, deliveredPurchase };
+  return { base, db, client, manager, customer, guest, deliveredPurchase };
 }
 const product = {
   id: 'TK-TEST',
@@ -101,6 +101,43 @@ const checkout = {
     postcode: '34000',
   },
 };
+
+test('API input errors and unknown routes return JSON', async (t) => {
+  const { base } = await fixture(t);
+  const headers = {
+    'Content-Type': 'application/json',
+    'X-Takistir-Request': '1',
+  };
+
+  async function assertJsonError(response, status, message) {
+    assert.equal(response.status, status);
+    assert.match(response.headers.get('content-type'), /^application\/json\b/);
+    assert.deepEqual(await response.json(), { error: message });
+  }
+
+  await t.test('malformed JSON returns 400', async () => {
+    const response = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers,
+      body: '{"email":',
+    });
+    await assertJsonError(response, 400, 'Invalid JSON body.');
+  });
+
+  await t.test('a JSON body larger than 100 KiB returns 413', async () => {
+    const response = await fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: 'a'.repeat(100 * 1024) }),
+    });
+    await assertJsonError(response, 413, 'Request body too large.');
+  });
+
+  await t.test('an unknown API route returns 404', async () => {
+    const response = await fetch(`${base}/no-such-route`);
+    await assertJsonError(response, 404, 'Route not found.');
+  });
+});
 
 test('login, HttpOnly sessions, role boundaries, account isolation and logout', async (t) => {
   const { manager, customer, guest, client } = await fixture(t);
