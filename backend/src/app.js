@@ -8,6 +8,8 @@ import {
   salesWorkspace,
 } from './sales.js';
 import express from 'express';
+import { loadInvoice } from './invoices.js';
+import { renderInvoicePdf } from './invoice-pdf.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { passwordHash, passwordMatches } from './passwords.js';
 import {
@@ -31,6 +33,7 @@ import {
   invoiceFor,
   manager,
   moderateReview,
+  orderFor,
   placeOrder,
   removeCategory,
   requestReturn,
@@ -76,6 +79,8 @@ export function createApp({
     'http://127.0.0.1:5174',
     'http://localhost:5174',
   ],
+  // SCRUM-61: started by index.js; tests may leave it out (no email is sent).
+  invoiceEmails = null,
 } = {}) {
   if (!db) throw new Error('A database is required.');
   // Express 5 forwards rejected promises from async handlers to the error
@@ -84,6 +89,16 @@ export function createApp({
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    next();
+  });
+  // SCRUM-61: once a checkout has succeeded (the order is committed before
+  // the response), start sending its invoice email. The customer does not
+  // wait for it and a mail failure cannot undo the order.
+  app.post('/api/orders', (_req, res, next) => {
+    if (invoiceEmails)
+      res.on('finish', () => {
+        if (res.statusCode === 200) invoiceEmails.kick();
+      });
     next();
   });
   app.get('/api/health', (_req, res) =>
@@ -375,6 +390,28 @@ export function createApp({
     removeCartItem(c, owner, req.params.id),
   );
   cartRoute('delete', '/api/cart', (c, owner) => clearCart(c, owner));
+  // SCRUM-61: the same stored invoice as a PDF download, for the owning
+  // customer or a manager (same rule as the JSON invoice below).
+  app.get('/api/orders/:id/invoice.pdf', async (req, res) => {
+    if (!req.user) fail(401, 'Sign in first.');
+    const invoice = await db.tx(
+      async (c) => {
+        await orderFor(c, req.user, req.params.id);
+        const snapshot = await loadInvoice(c, req.params.id);
+        if (!snapshot) fail(404, 'Invoice not found.');
+        return { id: req.params.id, ...snapshot };
+      },
+      { readOnly: true },
+    );
+    const pdf = await renderInvoicePdf(invoice);
+    res
+      .type('application/pdf')
+      .set(
+        'Content-Disposition',
+        `attachment; filename="${invoice.invoiceNumber}.pdf"`,
+      )
+      .send(pdf);
+  });
   app.get('/api/orders/:id/invoice', async (req, res) => {
     if (!req.user) fail(401, 'Sign in first.');
     res.json(
