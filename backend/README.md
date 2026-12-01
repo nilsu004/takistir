@@ -49,6 +49,8 @@ Deleting a product or category archives it, because past orders still reference 
 
 `010` adds the optional `orders.delivery_phone` field for the number provided at checkout. It is stored on the order and returned as `deliveryPhone` in order data visible to the owning customer and Product Manager. Orders placed without a phone number omit the field.
 
+Order history and the delivery list (SCRUM-64) are read-only endpoints: `GET /api/orders` (the customer's own orders), `GET /api/orders/:id` (owning customer or a manager) and `GET /api/manager/deliveries` (Product Manager). See [order-history-api.md](../docs/order-history-api.md).
+
 Migration 010 follows payment/invoice migrations 008–009 from PR #19. Review and
 merge PR #19 before the delivery-phone PR #17.
 
