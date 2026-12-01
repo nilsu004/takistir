@@ -8,6 +8,7 @@ import { createApp } from '../src/app.js';
 import { products as seedProducts } from '../../shared/seed.js';
 import { catalogProducts } from '../../shared/catalog-rules.js';
 import { freshDb, stopServer } from './postgres.js';
+import { card } from './payment.js';
 import { seedDemoData } from '../src/seed.js';
 
 after(stopServer);
@@ -59,6 +60,7 @@ async function store(t) {
     (await products(who)).find((p) => p.id === code);
   async function buy(code, qty) {
     const r = await customer('/orders', 'POST', {
+      payment: card(),
       key: randomUUID(),
       items: [{ id: code, qty }],
       address,
