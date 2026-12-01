@@ -151,14 +151,19 @@ export function Product({ id }) {
       </main>
     );
   const saved = wishlist.includes(id);
-  const eligible =
-    user?.role === 'customer' &&
-    orders.some(
-      (order) =>
-        order.status === 'Delivered' &&
-        order.items.some((item) => item.id === id),
-    );
-  const ownReviews = reviews.filter((review) => review.productId === id);
+  const productReviews = reviews.filter((review) => review.productId === id);
+  const customerReviews = productReviews.filter(
+    (review) => review.customerId === user?.id && user?.role === 'customer',
+  );
+  const deliveredPurchases =
+    user?.role === 'customer'
+      ? orders.filter(
+          (order) =>
+            order.status === 'Delivered' &&
+            order.items.some((item) => item.id === id),
+        ).length
+      : 0;
+  const eligible = customerReviews.length < deliveredPurchases;
   const { rating, count } = publishedRating(product, reviews);
   return (
     <main className="container product-page">
@@ -262,6 +267,11 @@ export function Product({ id }) {
           Only purchased and delivered products can be reviewed. Star ratings
           appear immediately; comments appear after Product Manager approval.
         </Notice>
+        {deliveredPurchases > 0 && !eligible && (
+          <p className="muted">
+            You have reviewed all your delivered purchases of this product.
+          </p>
+        )}
         {reviewOpen && eligible && (
           <form
             id="review-form"
@@ -310,7 +320,7 @@ export function Product({ id }) {
               </tr>
             </thead>
             <tbody>
-              {ownReviews
+              {productReviews
                 .filter(
                   (review) => review.status === 'Approved' && review.comment,
                 )
@@ -330,7 +340,7 @@ export function Product({ id }) {
                     </td>
                   </tr>
                 ))}
-              {!ownReviews.some(
+              {!productReviews.some(
                 (review) => review.status === 'Approved' && review.comment,
               ) && (
                 <tr>
@@ -340,15 +350,11 @@ export function Product({ id }) {
             </tbody>
           </table>
         </div>
-        {user &&
-          ownReviews.some(
-            (review) =>
-              review.status === 'Pending' && review.customerId === user.id,
-          ) && (
-            <p className="muted">
-              Your rating is published. Your comment is awaiting approval.
-            </p>
-          )}
+        {customerReviews.some((review) => review.status === 'Pending') && (
+          <p className="muted">
+            Your rating is published. Your comment is awaiting approval.
+          </p>
+        )}
       </section>
     </main>
   );
