@@ -12,26 +12,43 @@ The API always uses PostgreSQL. It picks the server like this:
 | `DATABASE_URL` is not set | A private PostgreSQL 17 started by the `embedded-postgres` dev dependency, stored in `backend/data/postgres` (no Docker needed) |
 | `NODE_ENV=production`     | `DATABASE_URL` is required; demo accounts are never created                                                                     |
 
-Set `DATABASE_URL` in `backend/.env` (see `.env.example`) or the shell. `LOCAL_PG_DIR` changes the embedded data folder. To start again from demo data, stop the API and delete `backend/data/postgres` (or empty the Docker database). The data folder is ignored by Git.
+Set `DATABASE_URL` in `backend/.env` (see `.env.example`) or the shell. `LOCAL_PG_DIR` changes the embedded data folder. The built-in server and every database it creates use UTF8 (the startup log warns if a database is not UTF8; a `backend/data/postgres` folder created before this fix is SQL_ASCII and should be deleted once). To start again from demo data, stop the API and delete `backend/data/postgres` (or empty the Docker database). The data folder is ignored by Git.
 
 On startup the API:
 
 1. Applies every `db/migrations/NNN_*.sql` file that is not yet recorded in `schema_migrations`, in file-name order. A database where `001` was already applied by hand with `psql` is detected and adopted.
-2. Outside production, loads the demo catalogue, orders and test accounts into an empty database (`src/seed.js`).
+2. Outside production, loads the demo catalogue and orders into an empty database, and adds missing local test accounts without resetting existing data (`src/seed.js`).
 
 | Role            | Email                  | Password        |
 | --------------- | ---------------------- | --------------- |
 | Customer        | deniz@example.com      | CustomerDemo!24 |
 | Product Manager | manager@takistir.local | ManagerDemo!24  |
 | Sales Manager   | sales@takistir.local   | SalesDemo!24    |
+| Support Agent   | support@takistir.local | SupportDemo!24  |
+
+The [account model and merge rules](../docs/customer-roles-and-cart-merge.md)
+describe SCRUM-51, including the four local test roles and existing database
+backfill. Enter the Sales Manager/Support Agent credentials in the login form.
+The [Sales Manager workspace](../docs/sales-manager.md) supports sales operations.
 
 Use **My account → Local test accounts** or enter these credentials. Use an incognito window or a different browser profile to run both roles simultaneously; ordinary tabs share cookies.
 
 ### Schema
 
+Mock payment records and the SCRUM-58 storage contract are documented in
+[mock-payment-storage.md](../docs/mock-payment-storage.md).
+
+Invoice snapshots and the SCRUM-61 email worker storage contract are documented in
+[invoice-storage.md](../docs/invoice-storage.md).
+
 `001` (Mahmut) creates `categories` and `products` and is unchanged. `003` adds the store fields the API needs: a public product `code` (such as `TK-001`; the integer `id` stays the internal key), image, material, collection, popularity, imported rating, an `archived` flag, case-insensitive unique category names, and a nullable `price` because sales managers set prices (requirement 11). Rows inserted without these columns get defaults, so plain catalogue seeds keep working. `004` adds `users`, `sessions`, `orders`, `order_items`, `return_requests`, `return_request_items` and `reviews`. Order items copy the product name, image and paid unit price at purchase time. Number `002` is left for the search-index migration on `SCRUM-45-search-queries`.
 
 Deleting a product or category archives it, because past orders still reference them. Re-adding an archived category name restores it.
+
+`010` adds the optional `orders.delivery_phone` field for the number provided at checkout. It is stored on the order and returned as `deliveryPhone` in order data visible to the owning customer and Product Manager. Orders placed without a phone number omit the field.
+
+Migration 010 follows payment/invoice migrations 008–009 from PR #19. Review and
+merge PR #19 before the delivery-phone PR #17.
 
 ## API
 
@@ -64,6 +81,9 @@ Every change runs in one PostgreSQL transaction (`src/db.js`, `tx`); if any step
 
 ## Cart (SCRUM-49)
 
+The [cart data model and database acceptance checks](../docs/cart-schema.md)
+document the SCRUM-48 schema used by this API.
+
 Guests and signed-in customers each have one cart; staff accounts have none (403). Every cart endpoint returns:
 
 ```json
@@ -89,6 +109,7 @@ Guests and signed-in customers each have one cart; staff accounts have none (403
 - Guests are identified by the `takistir_cart` cookie (random token, HttpOnly, SameSite=Strict, stored only as a SHA-256 hash). It is created on the first `PUT` only; reading the cart sets no cookie. Guest carts expire 30 days after the last change and are deleted when new guest carts are created.
 - Customer carts belong to the account, so they follow the customer across sessions and devices.
 - **Signing in or registering keeps the guest cart (SCRUM-52).** The guest cart from that browser is moved into the account cart and the guest cookie is removed. A product in both carts gets the sum of the quantities, capped at the current stock when it can be bought. Sold-out, removed or unpriced products are moved too and shown with `available: false`, so nothing is silently lost. The login/register response reports this in `data.cart`, for example `{ "merged": 2, "adjusted": [{ "id": "TK-003", "requested": 9, "qty": 6 }], "skipped": [] }` (`skipped`: products over the 100-line limit); `data` is `null` when there was no guest cart. Failed sign-ins and staff accounts leave the guest cart untouched. After signing out, the browser starts with an empty guest cart.
+- **Placing an order updates the cart (SCRUM-55).** In the same transaction as the order and stock decrease, ordered products are removed from the customer's cart (a larger cart quantity is reduced by the ordered amount; other products stay). If the order fails, the cart is unchanged. A retried checkout that returns an existing order does not touch the cart again, so items added afterwards are kept. The frontend's separate `DELETE /api/cart` after checkout is no longer needed but is harmless.
 - Tables: `carts` (exactly one of `customer_id` / `guest_token_hash`) and `cart_items` (one row per product, quantity > 0) in `db/migrations/005_create_carts.sql`, following the SCRUM-48 schema agreed with Mahmut.
 
 ## Checks and limits

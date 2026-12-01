@@ -558,6 +558,12 @@ function Deliveries() {
               <dt>Delivery address</dt>
               <dd>{order.address}</dd>
             </div>
+            {order.deliveryPhone && (
+              <div>
+                <dt>Delivery phone</dt>
+                <dd>{order.deliveryPhone}</dd>
+              </div>
+            )}
             <div>
               <dt>Tracking reference</dt>
               <dd>{order.tracking || 'Not assigned in this demo'}</dd>
@@ -660,7 +666,10 @@ function Reviews() {
     setReviewError('');
     setReviewError((await moderateReview(id, status)) || '');
   }
-  const shown = reviews.filter((r) => filter === 'All' || r.status === filter);
+  // Rating-only reviews have no comment to moderate.
+  const shown = reviews.filter(
+    (r) => r.comment && (filter === 'All' || r.status === filter),
+  );
   return (
     <>
       <h2>Review moderation</h2>
