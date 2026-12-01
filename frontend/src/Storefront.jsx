@@ -6,7 +6,6 @@ import {
   ProductArt,
   ProductGrid,
   Quantity,
-  Summary,
 } from './components.jsx';
 import { money, navigate } from './data.js';
 import { catalogProducts, publishedRating } from './manager/model.js';
@@ -152,14 +151,19 @@ export function Product({ id }) {
       </main>
     );
   const saved = wishlist.includes(id);
-  const eligible =
-    user?.role === 'customer' &&
-    orders.some(
-      (order) =>
-        order.status === 'Delivered' &&
-        order.items.some((item) => item.id === id),
-    );
-  const ownReviews = reviews.filter((review) => review.productId === id);
+  const productReviews = reviews.filter((review) => review.productId === id);
+  const customerReviews = productReviews.filter(
+    (review) => review.customerId === user?.id && user?.role === 'customer',
+  );
+  const deliveredPurchases =
+    user?.role === 'customer'
+      ? orders.filter(
+          (order) =>
+            order.status === 'Delivered' &&
+            order.items.some((item) => item.id === id),
+        ).length
+      : 0;
+  const eligible = customerReviews.length < deliveredPurchases;
   const { rating, count } = publishedRating(product, reviews);
   return (
     <main className="container product-page">
@@ -263,6 +267,11 @@ export function Product({ id }) {
           Only purchased and delivered products can be reviewed. Star ratings
           appear immediately; comments appear after Product Manager approval.
         </Notice>
+        {deliveredPurchases > 0 && !eligible && (
+          <p className="muted">
+            You have reviewed all your delivered purchases of this product.
+          </p>
+        )}
         {reviewOpen && eligible && (
           <form
             id="review-form"
@@ -311,7 +320,7 @@ export function Product({ id }) {
               </tr>
             </thead>
             <tbody>
-              {ownReviews
+              {productReviews
                 .filter(
                   (review) => review.status === 'Approved' && review.comment,
                 )
@@ -331,7 +340,7 @@ export function Product({ id }) {
                     </td>
                   </tr>
                 ))}
-              {!ownReviews.some(
+              {!productReviews.some(
                 (review) => review.status === 'Approved' && review.comment,
               ) && (
                 <tr>
@@ -341,91 +350,17 @@ export function Product({ id }) {
             </tbody>
           </table>
         </div>
-        {user &&
-          ownReviews.some(
-            (review) =>
-              review.status === 'Pending' && review.customerId === user.id,
-          ) && (
-            <p className="muted">
-              Your rating is published. Your comment is awaiting approval.
-            </p>
-          )}
+        {customerReviews.some((review) => review.status === 'Pending') && (
+          <p className="muted">
+            Your rating is published. Your comment is awaiting approval.
+          </p>
+        )}
       </section>
     </main>
   );
 }
 
-export function Cart() {
-  const { cartItems, updateQuantity, user } = useStore();
-  if (!cartItems.length)
-    return (
-      <main className="container page">
-        <EmptyState title="Your cart is empty">
-          Add an accessory to start your order.
-        </EmptyState>
-      </main>
-    );
-  return (
-    <main className="container page">
-      <p className="breadcrumb">
-        <a href="#/">Home</a> / Cart
-      </p>
-      <h1>Cart</h1>
-      <div className="checkout-layout">
-        <section className="cart-items" aria-label="Cart items">
-          {cartItems.map((item) => (
-            <article className="cart-item" key={item.id}>
-              <a href={`#/product/${item.id}`}>
-                <ProductArt product={item} />
-              </a>
-              <div className="cart-item-copy">
-                <h2>
-                  <a href={`#/product/${item.id}`}>{item.name}</a>
-                </h2>
-                <p className="muted">
-                  {item.category} · {money(item.price)}
-                </p>
-                <Quantity
-                  label={`${item.name} quantity`}
-                  value={item.qty}
-                  max={item.stock}
-                  onChange={(value) => updateQuantity(item.id, value)}
-                />
-                <button
-                  className="text-button remove-item"
-                  onClick={() => updateQuantity(item.id, 0)}
-                >
-                  Remove
-                </button>
-              </div>
-              <strong>{money(item.qty * item.price)}</strong>
-            </article>
-          ))}
-          <a className="text-button" href="#/catalog">
-            ← Continue shopping
-          </a>
-        </section>
-        <Summary>
-          <a
-            className="button"
-            href={
-              user
-                ? '#/checkout/delivery'
-                : '#/login?next=%2Fcheckout%2Fdelivery'
-            }
-          >
-            Continue to checkout
-          </a>
-          {!user && (
-            <p className="muted small">
-              Sign in to continue. Your cart will be kept.
-            </p>
-          )}
-        </Summary>
-      </div>
-    </main>
-  );
-}
+export { Cart } from './cart/Cart.jsx';
 
 export function Wishlist() {
   const { products, wishlist } = useStore();
@@ -462,7 +397,7 @@ export function Info({ section }) {
     ],
     privacy: [
       'Privacy',
-      'Your cart and wishlist are stored in this browser. Account credentials are verified by the local API. Card details are never sent to or stored by the API.',
+      'Your cart is stored by the API; guests use a browser cookie and signed-in customers use their account. Your wishlist is stored in this browser. The API checks demo card details for payment and does not store them.',
     ],
   }[section];
   if (!content)

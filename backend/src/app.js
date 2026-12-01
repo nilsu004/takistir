@@ -1,3 +1,4 @@
+import { customerOrders, deliveryList, orderDetail } from './order-history.js';
 import {
   salesManager,
   setPricing,
@@ -8,6 +9,8 @@ import {
   salesWorkspace,
 } from './sales.js';
 import express from 'express';
+import { loadInvoice } from './invoices.js';
+import { renderInvoicePdf } from './invoice-pdf.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { passwordHash, passwordMatches } from './passwords.js';
 import {
@@ -21,6 +24,7 @@ import {
   removeCartItem,
   setCartItem,
 } from './cart.js';
+import { readCard, recordDeclinedPayment } from './mock-bank.js';
 import {
   addCategory,
   archiveProduct,
@@ -34,6 +38,7 @@ import {
   listProducts,
   manager,
   moderateReview,
+  orderFor,
   placeOrder,
   removeCategory,
   requestReturn,
@@ -79,6 +84,8 @@ export function createApp({
     'http://127.0.0.1:5174',
     'http://localhost:5174',
   ],
+  // SCRUM-61: started by index.js; tests may leave it out (no email is sent).
+  invoiceEmails = null,
 } = {}) {
   if (!db) throw new Error('A database is required.');
   // Express 5 forwards rejected promises from async handlers to the error
@@ -87,6 +94,16 @@ export function createApp({
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    next();
+  });
+  // SCRUM-61: once a checkout has succeeded (the order is committed before
+  // the response), start sending its invoice email. The customer does not
+  // wait for it and a mail failure cannot undo the order.
+  app.post('/api/orders', (_req, res, next) => {
+    if (invoiceEmails)
+      res.on('finish', () => {
+        if (res.statusCode === 200) invoiceEmails.kick();
+      });
     next();
   });
   app.get('/api/health', (_req, res) =>
@@ -289,10 +306,33 @@ export function createApp({
     (c, r) => moderateReview(c, r.params.id, r.body?.status),
     'patch',
   );
+  // SCRUM-58: the mock bank decides before anything is saved. A declined card
+  // is recorded in its own transaction and the request ends with 402, so the
+  // order, stock and cart stay exactly as they were.
+  app.post('/api/orders', async (req, _res, next) => {
+    customer(req.user);
+    const body = req.body || {};
+    const card = readCard(body.payment);
+    if (!card.approved) {
+      const done = await db.query(
+        'SELECT 1 FROM orders WHERE customer_id = $1 AND checkout_key = $2',
+        [req.user.id, typeof body.key === 'string' ? body.key.trim() : ''],
+      );
+      // A checkout that already succeeded is answered by the handler below.
+      if (!done.rowCount) {
+        await db.tx((c) => recordDeclinedPayment(c, req.user, body, card.key));
+        fail(402, 'The bank declined this card. No charge was made.');
+      }
+    }
+    req.paymentKey = card.key;
+    next();
+  });
   // SCRUM-55: the order, the stock decrease and the cart update are one
   // transaction; if any step fails, none of them is saved.
   mutation('/api/orders', customer, async (c, r) => {
-    const id = await placeOrder(c, r.user, r.body || {});
+    const id = await placeOrder(c, r.user, r.body || {}, {
+      paymentKey: r.paymentKey,
+    });
     await removeOrderedItems(c, r.user.id, id);
     return id;
   });
@@ -387,6 +427,28 @@ export function createApp({
     removeCartItem(c, owner, req.params.id),
   );
   cartRoute('delete', '/api/cart', (c, owner) => clearCart(c, owner));
+  // SCRUM-61: the same stored invoice as a PDF download, for the owning
+  // customer or a manager (same rule as the JSON invoice below).
+  app.get('/api/orders/:id/invoice.pdf', async (req, res) => {
+    if (!req.user) fail(401, 'Sign in first.');
+    const invoice = await db.tx(
+      async (c) => {
+        await orderFor(c, req.user, req.params.id);
+        const snapshot = await loadInvoice(c, req.params.id);
+        if (!snapshot) fail(404, 'Invoice not found.');
+        return { id: req.params.id, ...snapshot };
+      },
+      { readOnly: true },
+    );
+    const pdf = await renderInvoicePdf(invoice);
+    res
+      .type('application/pdf')
+      .set(
+        'Content-Disposition',
+        `attachment; filename="${invoice.invoiceNumber}.pdf"`,
+      )
+      .send(pdf);
+  });
   app.get('/api/orders/:id/invoice', async (req, res) => {
     if (!req.user) fail(401, 'Sign in first.');
     res.json(
@@ -395,6 +457,22 @@ export function createApp({
       }),
     );
   });
+  // SCRUM-64: order history and the Product Manager's delivery list.
+  // Read-only; status changes stay on PATCH /api/manager/orders/:id/status.
+  const read = (fn) => async (req, res) =>
+    res.json(await db.tx((c) => fn(c, req), { readOnly: true }));
+  app.get(
+    '/api/orders',
+    read((c, req) => customerOrders(c, req.user, req.query)),
+  );
+  app.get(
+    '/api/orders/:id',
+    read((c, req) => orderDetail(c, req.user, req.params.id)),
+  );
+  app.get(
+    '/api/manager/deliveries',
+    read((c, req) => deliveryList(c, req.user, req.query)),
+  );
   app.use((_req, res) => res.status(404).json({ error: 'Route not found.' }));
   app.use((error, _req, res, _next) => {
     if (error.type === 'entity.parse.failed')

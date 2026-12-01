@@ -67,7 +67,8 @@ function productFromRow(r) {
     ratingCount: r.seed_rating_count,
     publishedRatingCount: r.published_rating_count,
     publishedRatingTotal: r.published_rating_total,
-    popularity: r.popularity,
+    // products.popularity is the imported starting value; sales add to it.
+    popularity: r.popularity + (r.units_sold ?? 0),
     collection: r.collection,
     model: r.model,
     serial: r.serial_number,
@@ -84,6 +85,15 @@ function productFromRow(r) {
 const ratingColumns = `(SELECT COUNT(*)::int FROM reviews r WHERE r.product_id = p.id) AS published_rating_count,
   (SELECT COALESCE(SUM(r.rating), 0)::int FROM reviews r WHERE r.product_id = p.id) AS published_rating_total`;
 
+// The same sales definition as the state snapshot: imported orders already
+// contribute to seeded popularity, cancelled orders do not count.
+const catalogSalesJoin = `LEFT JOIN (
+  SELECT i.product_id, sum(i.quantity) AS units_sold
+  FROM order_items i JOIN orders o ON o.id = i.order_id
+  WHERE o.status <> 'Cancelled' AND o.inventory_reserved
+  GROUP BY i.product_id
+) s ON s.product_id = p.id`;
+
 export async function listCategories(c) {
   const { rows } = await c.query(
     'SELECT name FROM categories WHERE NOT archived ORDER BY id',
@@ -94,7 +104,7 @@ export async function listCategories(c) {
 const catalogSort = new Map([
   ['price-asc', 'p.price ASC NULLS LAST, p.id'],
   ['price-desc', 'p.price DESC NULLS LAST, p.id'],
-  ['popularity', 'p.popularity DESC, p.id'],
+  ['popularity', '(p.popularity + COALESCE(s.units_sold, 0)) DESC, p.id'],
 ]);
 
 export async function listProducts(c, { category, q, sort }) {
@@ -105,8 +115,10 @@ export async function listProducts(c, { category, q, sort }) {
   if (!orderBy) fail(400, 'Sort must be price-asc, price-desc, or popularity.');
   const pattern = search && `%${search.replace(/[!%_]/g, '!$&')}%`;
   const { rows } = await c.query(
-    `SELECT p.*, c.name AS category, ${ratingColumns}
+    `SELECT p.*, c.name AS category, ${ratingColumns},
+       COALESCE(s.units_sold, 0)::int AS units_sold
      FROM products p JOIN categories c ON c.id = p.category_id
+     ${catalogSalesJoin}
      WHERE NOT p.archived AND NOT c.archived
        AND ($1::text IS NULL OR c.name = $1)
        AND ($2::text IS NULL OR p.name ILIKE $2 ESCAPE '!' OR p.description ILIKE $2 ESCAPE '!')
@@ -126,8 +138,10 @@ function publicCatalogProduct(row) {
 export async function getProduct(c, id) {
   if (!productIdPattern.test(id)) fail(400, 'Invalid product ID.');
   const { rows } = await c.query(
-    `SELECT p.*, c.name AS category, ${ratingColumns}
+    `SELECT p.*, c.name AS category, ${ratingColumns},
+       COALESCE(s.units_sold, 0)::int AS units_sold
      FROM products p JOIN categories c ON c.id = p.category_id
+     ${catalogSalesJoin}
      WHERE p.code = $1 AND NOT p.archived AND NOT c.archived`,
     [id],
   );
@@ -136,7 +150,7 @@ export async function getProduct(c, id) {
 }
 
 /** Orders with their items and return requests, in the API's shape. */
-async function loadOrders(c, whereSql, params) {
+export async function loadOrders(c, whereSql, params) {
   const { rows: orders } = await c.query(
     `SELECT o.*, COALESCE(v.customer_name, u.name) AS customer_name,
        COALESCE(v.customer_email, u.email) AS customer_email,
@@ -234,10 +248,18 @@ export async function view(c, user) {
   const { rows: productRows } = await c.query(
     `SELECT p.*, c.name AS category,
        COALESCE(r.rating_count, 0)::int AS published_rating_count,
-       COALESCE(r.rating_sum, 0)::int AS published_rating_total
+       COALESCE(r.rating_sum, 0)::int AS published_rating_total,
+       COALESCE(s.units_sold, 0)::int AS units_sold
      FROM products p JOIN categories c ON c.id = p.category_id
      LEFT JOIN (SELECT product_id, count(*) AS rating_count, sum(rating) AS rating_sum
                 FROM reviews GROUP BY product_id) r ON r.product_id = p.id
+     -- Units sold in this store (SCRUM-45 decision): cancelled orders do not
+     -- count, returned items still do. Imported demo orders are already part
+     -- of the seeded popularity, so only orders placed here are added.
+     LEFT JOIN (SELECT i.product_id, sum(i.quantity) AS units_sold
+                FROM order_items i JOIN orders o ON o.id = i.order_id
+                WHERE o.status <> 'Cancelled' AND o.inventory_reserved
+                GROUP BY i.product_id) s ON s.product_id = p.id
      WHERE NOT p.archived OR $1 OR p.code = ANY($2)
      ORDER BY p.id`,
     [isManager || isSales, historicalIds],
@@ -497,7 +519,12 @@ async function existingCheckout(c, user, key) {
   return rows[0]?.id;
 }
 
-export async function placeOrder(c, user, body) {
+/**
+ * Creates the order, decreases stock and records the successful payment in one
+ * transaction. paymentKey is the client's payment attempt key (SCRUM-58);
+ * callers inside the server may leave it out.
+ */
+export async function placeOrder(c, user, body, { paymentKey } = {}) {
   customer(user);
   const key = text(body.key, 'Checkout key', 100);
   const prior = await existingCheckout(c, user, key);
@@ -588,7 +615,7 @@ export async function placeOrder(c, user, body) {
   await recordMockPayment(c, {
     customerId: user.id,
     checkoutKey: key,
-    attemptKey: `order:${id}`,
+    attemptKey: paymentKey ?? `order:${id}`,
     outcome: 'succeeded',
     orderId: id,
   });
@@ -601,12 +628,21 @@ export async function cancelOrder(c, user, id) {
   if (order.status !== 'Processing')
     fail(409, 'Only Processing orders can be cancelled.');
   await c.query("UPDATE orders SET status = 'Cancelled' WHERE id = $1", [id]);
-  if (order.inventory_reserved)
-    await c.query(
-      `UPDATE products p SET stock_quantity = p.stock_quantity + i.quantity
-       FROM order_items i WHERE i.order_id = $1 AND p.id = i.product_id`,
+  if (order.inventory_reserved) {
+    // Match checkout/refund product lock order. UPDATE ... FROM does not
+    // guarantee a row order when two multi-product orders are cancelled.
+    const { rows } = await c.query(
+      `SELECT p.id, i.quantity FROM products p
+       JOIN order_items i ON i.product_id = p.id
+       WHERE i.order_id = $1 ORDER BY p.id FOR UPDATE OF p`,
       [id],
     );
+    for (const item of rows)
+      await c.query(
+        'UPDATE products SET stock_quantity = stock_quantity + $2 WHERE id = $1',
+        [item.id, item.quantity],
+      );
+  }
 }
 export async function submitReview(c, user, body) {
   customer(user);
