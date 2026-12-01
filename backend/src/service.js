@@ -543,12 +543,21 @@ export async function cancelOrder(c, user, id) {
   if (order.status !== 'Processing')
     fail(409, 'Only Processing orders can be cancelled.');
   await c.query("UPDATE orders SET status = 'Cancelled' WHERE id = $1", [id]);
-  if (order.inventory_reserved)
-    await c.query(
-      `UPDATE products p SET stock_quantity = p.stock_quantity + i.quantity
-       FROM order_items i WHERE i.order_id = $1 AND p.id = i.product_id`,
+  if (order.inventory_reserved) {
+    // Match checkout/refund product lock order. UPDATE ... FROM does not
+    // guarantee a row order when two multi-product orders are cancelled.
+    const { rows } = await c.query(
+      `SELECT p.id, i.quantity FROM products p
+       JOIN order_items i ON i.product_id = p.id
+       WHERE i.order_id = $1 ORDER BY p.id FOR UPDATE OF p`,
       [id],
     );
+    for (const item of rows)
+      await c.query(
+        'UPDATE products SET stock_quantity = stock_quantity + $2 WHERE id = $1',
+        [item.id, item.quantity],
+      );
+  }
 }
 export async function submitReview(c, user, body) {
   customer(user);
