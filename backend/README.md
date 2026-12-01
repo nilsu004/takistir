@@ -114,6 +114,13 @@ Guests and signed-in customers each have one cart; staff accounts have none (403
 
 ## Checks and limits
 
+Database ownership, data dictionaries and transaction contracts for delivery,
+profiles/wishlists, cancellation, returns/refunds and support files are indexed
+in [the database integrity guide](../docs/database-integrity.md). Migrations
+011/012 add finite order/refund amount checks and support conversation/file
+metadata. The support storage helpers are an internal contract for SCRUM-103;
+secure file transport and live chat still need their own API/client integration.
+
 `npm test` runs the HTTP integration, PostgreSQL and shared rule tests; `npm run check` also builds the frontend and checks formatting. Each test gets its own new database on a throwaway embedded PostgreSQL server. Set `TEST_DATABASE_URL` (for example `postgres://takistir:takistir@127.0.0.1:5432/postgres`) to use another server instead; test databases are created and dropped there, so never point it at real data.
 
 The Sales Manager demo workspace is implemented; see [its API/accounting guide](../docs/sales-manager.md). Support Agent workflows, real payments/refunds, delivery-provider calls, server invoice PDF generation/email, password recovery, email verification, production account provisioning and checkout from the server cart (SCRUM-55) remain separate. The frontend still keeps its own cart until the cart page uses this API (SCRUM-50). Return receipt/approval records a demo refund, stock restoration and customer notification atomically. Signed-in customer wishlists are persisted; guest wishlists remain browser-local. Account tax IDs still use demo placeholders.
