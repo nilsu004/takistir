@@ -40,7 +40,8 @@ Mock payment records and the SCRUM-58 storage contract are documented in
 test cards and responses are in [mock-payment-handling.md](../docs/mock-payment-handling.md).
 
 Invoice snapshots and the SCRUM-61 email worker storage contract are documented in
-[invoice-storage.md](../docs/invoice-storage.md).
+[invoice-storage.md](../docs/invoice-storage.md). The invoice PDF and email
+(SCRUM-61) are described in [invoice-pdf-email.md](../docs/invoice-pdf-email.md).
 
 `001` (Mahmut) creates `categories` and `products` and is unchanged. `003` adds the store fields the API needs: a public product `code` (such as `TK-001`; the integer `id` stays the internal key), image, material, collection, popularity, imported rating, an `archived` flag, case-insensitive unique category names, and a nullable `price` because sales managers set prices (requirement 11). Rows inserted without these columns get defaults, so plain catalogue seeds keep working. `004` adds `users`, `sessions`, `orders`, `order_items`, `return_requests`, `return_request_items` and `reviews`. Order items copy the product name, image and paid unit price at purchase time. Number `002` is left for the search-index migration on `SCRUM-45-search-queries`.
 
@@ -124,7 +125,7 @@ secure file transport and live chat still need their own API/client integration.
 
 `npm test` runs the HTTP integration, PostgreSQL and shared rule tests; `npm run check` also builds the frontend and checks formatting. Each test gets its own new database on a throwaway embedded PostgreSQL server. Set `TEST_DATABASE_URL` (for example `postgres://takistir:takistir@127.0.0.1:5432/postgres`) to use another server instead; test databases are created and dropped there, so never point it at real data.
 
-The Sales Manager demo workspace is implemented; see [its API/accounting guide](../docs/sales-manager.md). Support Agent workflows, real payments/refunds, delivery-provider calls, server invoice PDF generation/email, password recovery, email verification, production account provisioning and checkout from the server cart (SCRUM-55) remain separate. The frontend still keeps its own cart until the cart page uses this API (SCRUM-50). Return receipt/approval records a demo refund, stock restoration and customer notification atomically. Signed-in customer wishlists are persisted; guest wishlists remain browser-local. Account tax IDs still use demo placeholders.
+The Sales Manager demo workspace is implemented; see [its API/accounting guide](../docs/sales-manager.md). Support Agent workflows, real payments/refunds, delivery-provider calls, password recovery, email verification, production account provisioning and checkout from the server cart (SCRUM-55) remain separate. The frontend still keeps its own cart until the cart page uses this API (SCRUM-50). Return receipt/approval records a demo refund, stock restoration and customer notification atomically. Signed-in customer wishlists are persisted; guest wishlists remain browser-local. Account tax IDs still use demo placeholders.
 
 Star ratings publish immediately, independently of comment moderation. Each product in `/api/state` includes `publishedRating: { count, rating }`, computed from historical seed aggregates plus all submitted ratings. Pending/rejected comment text and customer IDs remain private to the author and Product Manager; public clients receive the aggregate and approved comments only. Approval/rejection does not change the star average. The original historical rating aggregates are seeded demo values.
 

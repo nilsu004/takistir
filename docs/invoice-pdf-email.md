@@ -1,0 +1,73 @@
+# Invoice PDF and email — SCRUM-61
+
+Requirement 4: after the payment is confirmed, the invoice is shown on screen
+and a PDF copy is emailed to the customer. The invoice data is the snapshot
+stored at checkout ([invoice-storage.md](invoice-storage.md), SCRUM-60), so
+later profile, price or catalogue changes never alter an invoice.
+
+## PDF
+
+`backend/src/invoice-pdf.js` draws the PDF with `pdfkit`. PDF standard fonts
+cannot draw Turkish letters (ş, ğ, ı, İ …), so DejaVu Sans
+(`dejavu-fonts-ttf`) is embedded. Long invoices continue on the next page.
+
+| Method | Path                          | Who                                                      |
+| ------ | ----------------------------- | -------------------------------------------------------- |
+| GET    | `/api/orders/:id/invoice.pdf` | Owning customer or a manager; others get 404, guests 401 |
+
+The response is `application/pdf` with
+`Content-Disposition: attachment; filename="TK-F-1001.pdf"`. The frontend can
+link to it from the invoice page (SCRUM-62); the JSON invoice
+(`GET /api/orders/:id/invoice`) is unchanged.
+
+## Email
+
+Checkout queues one email in `invoice_emails` in the same transaction as the
+order. After the order is committed, the API starts the sender
+(`backend/src/invoice-email.js`); the customer does not wait for it and an
+email failure never undoes the order. For each queued email the sender:
+
+1. claims it in a short transaction (`claimInvoiceEmail`),
+2. reads the stored snapshot, draws the PDF and sends it to the snapshot's
+   customer email with the PDF attached,
+3. records `sent` or `failed` (`finishInvoiceEmail`).
+
+Failed emails are retried every 30 seconds, up to 5 attempts; after that they
+stay `failed` for a person to look at. Two senders never send the same
+invoice twice, and every email has the stable id `<TK-F-…@takistir.local>`.
+
+### Where emails go
+
+| Setting                       | Result                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| `SMTP_HOST` not set (default) | Saved as `backend/data/outbox/TK-F-….eml` (open it in any mail program; the PDF is attached) |
+| `SMTP_HOST` and login set     | Really sent with SMTP                                                                        |
+
+The startup log shows which one is used (`Invoice emails: …`). Settings go in
+`backend/.env` (see `.env.example`), which Git ignores. For Gmail: turn on
+2-step verification, create an app password and use
+
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=your.address@gmail.com
+SMTP_PASS=your-app-password
+MAIL_FROM=Takıştır <your.address@gmail.com>
+```
+
+The email goes to the customer's account email, so for a live demo register a
+customer with a real inbox.
+
+Inspect the queue:
+
+```sql
+SELECT order_id, status, attempt_count, sent_at FROM invoice_emails ORDER BY updated_at DESC;
+```
+
+## Verification
+
+`backend/test/invoice-email.test.js`: Turkish text and line totals, a valid
+PDF with an embedded font that covers Turkish letters, multi-page invoices,
+one email per invoice with the PDF attached, failed sends kept and retried up
+to the limit, two senders at once, the outbox file, choosing SMTP only when
+configured, sending after checkout, and who may download the PDF.
