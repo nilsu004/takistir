@@ -439,7 +439,12 @@ async function existingCheckout(c, user, key) {
   return rows[0]?.id;
 }
 
-export async function placeOrder(c, user, body) {
+/**
+ * Creates the order, decreases stock and records the successful payment in one
+ * transaction. paymentKey is the client's payment attempt key (SCRUM-58);
+ * callers inside the server may leave it out.
+ */
+export async function placeOrder(c, user, body, { paymentKey } = {}) {
   customer(user);
   const key = text(body.key, 'Checkout key', 100);
   const prior = await existingCheckout(c, user, key);
@@ -530,7 +535,7 @@ export async function placeOrder(c, user, body) {
   await recordMockPayment(c, {
     customerId: user.id,
     checkoutKey: key,
-    attemptKey: `order:${id}`,
+    attemptKey: paymentKey ?? `order:${id}`,
     outcome: 'succeeded',
     orderId: id,
   });

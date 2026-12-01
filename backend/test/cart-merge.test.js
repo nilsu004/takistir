@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createApp } from '../src/app.js';
 import { freshDb, stopServer } from './postgres.js';
+import { card } from './payment.js';
 
 after(stopServer);
 
@@ -256,6 +257,7 @@ test('the merged cart can be checked out with the server prices', async (t) => {
   const cart = await b.cart();
   assert.equal(cart.total, 1250 + 890);
   const order = await b('/orders', 'POST', {
+    payment: card(),
     key: 'merged-cart',
     items: cart.items.map((i) => ({ id: i.id, qty: i.qty })),
     address: {
