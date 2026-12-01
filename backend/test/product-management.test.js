@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createApp } from '../src/app.js';
 import { freshDb, stopServer } from './postgres.js';
+import { setTimeout as delay } from 'node:timers/promises';
+import { saveProduct } from '../src/service.js';
 
 after(stopServer);
 const product = {
@@ -40,7 +42,14 @@ async function fixture(t) {
       );
       for (const c of response.headers.getSetCookie())
         if (c.startsWith('takistir_session=')) cookie = c.split(';')[0];
-      return { status: response.status, body: await response.json() };
+      const contentType = response.headers.get('content-type');
+      return {
+        status: response.status,
+        contentType,
+        body: contentType?.startsWith('application/pdf')
+          ? Buffer.from(await response.arrayBuffer())
+          : await response.json(),
+      };
     };
   }
   async function login(email, password) {
@@ -102,4 +111,219 @@ test('product field lengths match storage limits for create and update without p
     serial_number: boundary.serial,
     warranty_status: boundary.warranty,
   });
+});
+
+async function waitForCategoryLock(db, operation) {
+  let finished = false;
+  operation
+    .finally(() => {
+      finished = true;
+    })
+    .catch(() => {});
+  const deadline = Date.now() + 3000;
+  while (!finished && Date.now() < deadline) {
+    const { rowCount } = await db.query(
+      `SELECT 1 FROM pg_stat_activity
+       WHERE datname = current_database() AND wait_event_type = 'Lock'
+         AND query LIKE '%categories%' AND pid <> pg_backend_pid()`,
+    );
+    if (rowCount) return true;
+    await delay(10);
+  }
+  return false;
+}
+
+test('a concurrent category removal cannot leave a newly created product hidden in an archived category', async (t) => {
+  const { db, manager } = await fixture(t);
+  assert.equal(
+    (
+      await manager('/manager/categories', 'POST', {
+        name: 'Concurrent category',
+      })
+    ).status,
+    200,
+  );
+  const blocker = await db.pool.connect();
+  let pending;
+  try {
+    await blocker.query('BEGIN');
+    await blocker.query(
+      "SELECT id FROM categories WHERE name = 'Concurrent category' FOR UPDATE",
+    );
+    await blocker.query(
+      "UPDATE categories SET archived = TRUE WHERE name = 'Concurrent category'",
+    );
+    pending = manager('/manager/products', 'POST', {
+      ...product,
+      category: 'Concurrent category',
+    });
+    assert.equal(
+      await waitForCategoryLock(db, pending),
+      true,
+      'product creation must wait for category removal',
+    );
+    await blocker.query('COMMIT');
+    assert.equal((await pending).status, 400);
+    assert.equal(
+      (await db.query('SELECT 1 FROM products WHERE code = $1', [product.id]))
+        .rowCount,
+      0,
+    );
+  } finally {
+    await blocker.query('ROLLBACK');
+    blocker.release();
+    await pending;
+  }
+});
+
+test('a product save locks its category until commit so removal sees the new product', async (t) => {
+  const { db, manager } = await fixture(t);
+  await manager('/manager/categories', 'POST', { name: 'Creation first' });
+  const creator = await db.pool.connect();
+  let pending;
+  try {
+    await creator.query('BEGIN');
+    await saveProduct(creator, { ...product, category: 'Creation first' });
+    pending = manager('/manager/categories/Creation%20first', 'DELETE');
+    assert.equal(await waitForCategoryLock(db, pending), true);
+    await creator.query('COMMIT');
+    assert.equal((await pending).status, 409);
+    assert.equal(
+      (
+        await db.query(
+          "SELECT 1 FROM categories WHERE name = 'Creation first' AND NOT archived",
+        )
+      ).rowCount,
+      1,
+    );
+  } finally {
+    await creator.query('ROLLBACK');
+    creator.release();
+    await pending;
+  }
+});
+
+test('all product/category/stock mutations enforce product-manager access and preserve data', async (t) => {
+  const { db, manager, guest, login } = await fixture(t);
+  const customer = await login('deniz@example.com', 'CustomerDemo!24');
+  const sales = await login('sales@takistir.local', 'SalesDemo!24');
+  await manager('/manager/products', 'POST', product);
+  const mutations = [
+    [
+      '/manager/products',
+      'POST',
+      { ...product, id: 'TK-DENIED', serial: 'DENIED' },
+    ],
+    [
+      `/manager/products/${product.id}`,
+      'PUT',
+      { ...product, name: 'Denied edit' },
+    ],
+    [`/manager/products/${product.id}`, 'DELETE'],
+    [`/manager/products/${product.id}/stock`, 'PATCH', { stock: 99 }],
+    ['/manager/categories', 'POST', { name: 'Denied category' }],
+    ['/manager/categories/Watches', 'DELETE'],
+  ];
+  const before = (await db.query('SELECT * FROM products ORDER BY id')).rows;
+  for (const [call, expected] of [
+    [guest, 401],
+    [customer, 403],
+    [sales, 403],
+  ])
+    for (const args of mutations)
+      assert.equal((await call(...args)).status, expected, args[0]);
+  assert.deepEqual(
+    (await db.query('SELECT * FROM products ORDER BY id')).rows,
+    before,
+  );
+  assert.equal(
+    (await db.query("SELECT 1 FROM categories WHERE name = 'Denied category'"))
+      .rowCount,
+    0,
+  );
+});
+
+test('archiving and editing purchased products preserve stored orders, invoices and PDF access', async (t) => {
+  const { manager, login } = await fixture(t);
+  const customer = await login('deniz@example.com', 'CustomerDemo!24');
+  const invoice = (await customer('/orders/TK-1024/invoice')).body;
+  const order = (await customer('/orders/TK-1024')).body;
+  const state = (await manager('/state')).body.state;
+  const ring = state.products.find((p) => p.id === 'TK-003');
+  assert.equal(
+    (
+      await manager('/manager/products/TK-003', 'PUT', {
+        ...Object.fromEntries(
+          Object.keys(product).map((key) => [key, ring[key]]),
+        ),
+        name: 'New catalogue name',
+        stock: 0,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await manager('/manager/products/TK-003', 'DELETE')).status,
+    200,
+  );
+  assert.equal((await customer('/products/TK-003')).status, 404);
+  assert.deepEqual((await customer('/orders/TK-1024/invoice')).body, invoice);
+  assert.deepEqual((await customer('/orders/TK-1024')).body, order);
+  const pdf = await customer('/orders/TK-1024/invoice.pdf');
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.contentType, 'application/pdf');
+  assert.equal(pdf.body.subarray(0, 5).toString(), '%PDF-');
+  assert.equal(
+    (await manager('/manager/products/TK-003/stock', 'PATCH', { stock: 5 }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (await manager('/manager/products', 'POST', { ...product, id: 'TK-003' }))
+      .status,
+    400,
+  );
+});
+
+test('required fields, reserved categories and out-of-range stock fail without writes', async (t) => {
+  const { db, manager } = await fixture(t);
+  for (const field of [
+    'id',
+    'name',
+    'category',
+    'model',
+    'serial',
+    'description',
+    'warranty',
+    'distributor',
+    'material',
+  ])
+    assert.equal(
+      (await manager('/manager/products', 'POST', { ...product, [field]: ' ' }))
+        .status,
+      400,
+      field,
+    );
+  for (const stock of [-1, 1.5, 1000001, '3', null])
+    assert.equal(
+      (await manager('/manager/products', 'POST', { ...product, stock }))
+        .status,
+      400,
+    );
+  for (const name of ['All accessories', 'New arrivals'])
+    assert.equal(
+      (await manager('/manager/categories', 'POST', { name })).status,
+      409,
+    );
+  for (const field of ['price', 'discount', 'role'])
+    assert.equal(
+      (await manager('/manager/products', 'POST', { ...product, [field]: 1 }))
+        .status,
+      403,
+    );
+  assert.equal(
+    (await db.query('SELECT 1 FROM products WHERE code = $1', [product.id]))
+      .rowCount,
+    0,
+  );
 });
