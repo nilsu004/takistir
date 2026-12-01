@@ -26,8 +26,8 @@ export function Confirmation({ id }) {
       <h1>Order confirmed</h1>
       <p>Your demo order is now processing.</p>
       <Notice>
-        This is a local preview. No payment was collected and no invoice email
-        was sent.
+        Your demo payment was confirmed. No real charge was made. Your invoice
+        is available below and is queued for email delivery.
       </Notice>
       <div className="panel">
         <h2>Confirmed total</h2>
