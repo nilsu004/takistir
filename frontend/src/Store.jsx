@@ -337,7 +337,7 @@ export function StoreProvider({ children }) {
       items.includes(id) ? items.filter((item) => item !== id) : [...items, id],
     );
   }
-  async function placeOrder(reviewedQuote) {
+  async function placeOrder(reviewedQuote, payment) {
     if (
       pending.current ||
       cartClient.getSnapshot().pending ||
@@ -347,7 +347,11 @@ export function StoreProvider({ children }) {
     pending.current = true;
     epoch.current += 1;
     try {
-      const result = await checkoutClient.submit(address, reviewedQuote);
+      const result = await checkoutClient.submit(
+        address,
+        reviewedQuote,
+        payment,
+      );
       if (result.order) setToast(`Order ${result.order.id} confirmed.`);
       else if (result.error) setToast(result.error);
       return result;
