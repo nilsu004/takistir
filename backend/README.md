@@ -116,6 +116,22 @@ Guests and signed-in customers each have one cart; staff accounts have none (403
 - **Placing an order updates the cart (SCRUM-55).** In the same transaction as the order and stock decrease, ordered products are removed from the customer's cart (a larger cart quantity is reduced by the ordered amount; other products stay). If the order fails, the cart is unchanged. A retried checkout that returns an existing order does not touch the cart again, so items added afterwards are kept. The frontend's separate `DELETE /api/cart` after checkout is no longer needed but is harmless.
 - Tables: `carts` (exactly one of `customer_id` / `guest_token_hash`) and `cart_items` (one row per product, quantity > 0) in `db/migrations/005_create_carts.sql`, following the SCRUM-48 schema agreed with Mahmut.
 
+## Comment moderation (SCRUM-70)
+
+Product Managers read the pending comments from `GET /api/state` and submit
+`PATCH /api/manager/reviews/:id` with `{ "status": "Approved" }` or
+`{ "status": "Rejected" }`. The response contains the updated role-filtered state.
+Guests receive 401 and other roles receive 403 when attempting moderation.
+Invalid decisions return 400, unknown review IDs return 404, and an already
+moderated review returns 409. Concurrent decisions lock the review row, so only
+one decision succeeds. Rating-only submissions are already approved and have
+no comment to moderate.
+
+Pending and rejected comment text stays visible to its author and Product
+Managers. Other customers and guests receive approved comments only. All
+submitted stars contribute to the public rating immediately, so approving or
+rejecting a comment preserves the rating count and average.
+
 ## Checks and limits
 
 Database ownership, data dictionaries and transaction contracts for delivery,
