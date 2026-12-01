@@ -10,6 +10,7 @@ import { displayDate, money, navigate, returnEligible } from './data.js';
 import { useStore } from './Store.jsx';
 import { useApiResource } from './use-api-resource.js';
 import { ordersPath } from './orders/orders-client.js';
+import { InvoiceDocument } from './invoice/InvoiceDocument.jsx';
 
 export { Login } from './auth/Login.jsx';
 
@@ -433,91 +434,11 @@ export function Order({ id }) {
 }
 
 export function Invoice({ id }) {
-  const { orders, allProducts: products, user } = useStore();
-  const order = orders.find((row) => row.id === id);
-  if (!user) return <AccountShell active="Orders" />;
-  if (!order)
-    return (
-      <main className="container page">
-        <EmptyState
-          title="Invoice not found"
-          href="#/orders"
-          action="View orders"
-        />
-      </main>
-    );
-  return (
-    <main className="container page invoice-page">
-      <div className="button-row no-print">
-        <a
-          className="text-button"
-          href={
-            user.role === 'sales-manager' ? '#/sales-manager' : `#/orders/${id}`
-          }
-        >
-          ← {user.role === 'sales-manager' ? 'Sales panel' : 'Order details'}
-        </a>
-        <Button secondary onClick={() => window.print()}>
-          Print / Save PDF
-        </Button>
-      </div>
-      <article className="panel invoice">
-        <div className="invoice-heading">
-          <span className="brand">Takıştır</span>
-          <div>
-            <h1>Invoice</h1>
-            <p>TK-F-{id.replace('TK-', '')}</p>
-          </div>
-        </div>
-        <p>
-          {displayDate(order.date)} · {order.status}
-        </p>
-        <h2>Bill to</h2>
-        <p>
-          {order.customerName || user.name}
-          <br />
-          {order.customerEmail || user.email}
-          <br />
-          {order.address}
-        </p>
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Quantity</th>
-                <th>Unit price</th>
-                <th>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {order.items.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    {item.name ||
-                      products.find((p) => p.id === item.id)?.name ||
-                      item.id}
-                  </td>
-                  <td>{item.qty}</td>
-                  <td>{money(item.price)}</td>
-                  <td>{money(item.price * item.qty)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="summary-line summary-total">
-          <strong>Total</strong>
-          <strong>
-            {money(
-              order.items.reduce((sum, item) => sum + item.qty * item.price, 0),
-            )}
-          </strong>
-        </div>
-        <Notice>
-          Sample invoice for the frontend preview. Not a tax invoice.
-        </Notice>
-      </article>
-    </main>
+  const { user } = useStore();
+  const resource = useApiResource(
+    `/orders/${encodeURIComponent(id)}/invoice`,
+    user?.id,
   );
+  if (!user) return <AccountShell active="Orders" />;
+  return <InvoiceDocument id={id} user={user} {...resource} />;
 }
