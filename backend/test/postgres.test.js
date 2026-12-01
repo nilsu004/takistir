@@ -6,6 +6,7 @@ import { createApp } from '../src/app.js';
 import { migrate } from '../src/db.js';
 import { seedDemoData } from '../src/seed.js';
 import { freshDb, stopServer } from './postgres.js';
+import { card } from './payment.js';
 
 after(stopServer);
 
@@ -105,7 +106,7 @@ test('seeding twice does not duplicate demo data', async (t) => {
   const { db } = await freshDb(t);
   assert.equal(await seedDemoData(db), false);
   const { rows } = await db.query('SELECT count(*)::int AS n FROM users');
-  assert.equal(rows[0].n, 3);
+  assert.equal(rows[0].n, 4);
 });
 
 test('rows inserted without the new store columns get safe defaults (DB team seeds stay valid)', async (t) => {
@@ -146,6 +147,7 @@ test('a failed checkout rolls back: no order and no stock change', async (t) => 
     .rows[0].n;
   // TK-001 is available, but TK-004 is out of stock, so the whole order fails.
   const r = await customer('/orders', 'POST', {
+    payment: card(),
     key: 'rollback-1',
     items: [
       { id: 'TK-001', qty: 1 },
@@ -168,6 +170,7 @@ test('an invalid delivery address rolls back the stock decrease', async (t) => {
     password: 'CustomerDemo!24',
   });
   const r = await customer('/orders', 'POST', {
+    payment: card(),
     key: 'bad-address',
     items: [{ id: 'TK-002', qty: 2 }],
     address: { ...address, city: '' },
@@ -180,6 +183,7 @@ test('checkout validates the combined delivery address before saving the order',
   const { db, newCustomer, stock } = await api(t);
   const buyer = await newCustomer(1);
   const order = {
+    payment: card(),
     key: 'long-address',
     items: [{ id: 'TK-002', qty: 2 }],
     address: {
@@ -215,6 +219,7 @@ test('checkout saves the delivery phone and exposes it only with authorized orde
   const [owner, other] = await Promise.all([newCustomer(1), newCustomer(2)]);
   const phone = '+90 555 010 0020';
   const placed = await owner('/orders', 'POST', {
+    payment: card(),
     key: 'delivery-contact',
     items: [{ id: 'TK-001', qty: 1 }],
     address: { ...address, phone: ` ${phone} ` },
@@ -258,6 +263,7 @@ test('checkout rejects invalid delivery phone values without reducing stock', as
   };
   for (const phone of ['  ', '1'.repeat(41), 5550100020]) {
     const response = await buyer('/orders', 'POST', {
+      payment: card(),
       ...order,
       address: { ...address, phone },
     });
@@ -265,7 +271,11 @@ test('checkout rejects invalid delivery phone values without reducing stock', as
     assert.match(response.body.error, /Delivery phone/);
   }
   assert.equal(await stock('TK-001'), 12);
-  const accepted = await buyer('/orders', 'POST', { ...order, address });
+  const accepted = await buyer('/orders', 'POST', {
+    payment: card(),
+    ...order,
+    address,
+  });
   assert.equal(accepted.status, 200);
   const invoice = await buyer(`/orders/${accepted.body.data}/invoice`);
   assert.equal(invoice.body.deliveryPhone, undefined);
@@ -280,6 +290,7 @@ test('many concurrent buyers: exactly the available stock is sold', async (t) =>
   const results = await Promise.all(
     buyers.map((buy, i) =>
       buy('/orders', 'POST', {
+        payment: card(),
         key: `crowd-${i}`,
         items: [{ id: 'TK-003', qty: 1 }],
         address,
@@ -297,6 +308,7 @@ test('checkouts locking the same products in opposite order do not deadlock', as
   const [a, b] = await Promise.all([newCustomer(1), newCustomer(2)]);
   const results = await Promise.all([
     a('/orders', 'POST', {
+      payment: card(),
       key: 'ab',
       items: [
         { id: 'TK-001', qty: 1 },
@@ -305,6 +317,7 @@ test('checkouts locking the same products in opposite order do not deadlock', as
       address,
     }),
     b('/orders', 'POST', {
+      payment: card(),
       key: 'ba',
       items: [
         { id: 'TK-002', qty: 1 },
@@ -325,6 +338,7 @@ test('the same checkout sent twice at once creates one order and one stock decre
   const { db, newCustomer, stock } = await api(t);
   const buyer = await newCustomer(1);
   const body = {
+    payment: card(),
     key: 'double-click',
     items: [{ id: 'TK-001', qty: 2 }],
     address,
@@ -348,6 +362,7 @@ test('new order numbers skip numbers already used', async (t) => {
   await db.query("SELECT setval('order_number_seq', 1023)"); // next is 1024 (seeded)
   const buyer = await newCustomer(1);
   const r = await buyer('/orders', 'POST', {
+    payment: card(),
     key: 'numbering',
     items: [{ id: 'TK-001', qty: 1 }],
     address,

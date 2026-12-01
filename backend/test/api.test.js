@@ -6,6 +6,7 @@ import { createApp } from '../src/app.js';
 import { createDb, migrate } from '../src/db.js';
 import { passwordMatches } from '../src/passwords.js';
 import { freshDb, stopServer } from './postgres.js';
+import { card } from './payment.js';
 
 after(stopServer);
 
@@ -58,6 +59,7 @@ async function fixture(t) {
   // purchase can be reviewed (one review per delivered purchase).
   async function deliveredPurchase(code, qty = 1) {
     const r = await customer('/orders', 'POST', {
+      payment: card(),
       ...checkout,
       key: randomUUID(),
       items: [{ id: code, qty }],
@@ -283,6 +285,7 @@ test('pricing is protected and price-pending products cannot be purchased', asyn
   assert.equal(
     (
       await customer('/orders', 'POST', {
+        payment: card(),
         ...checkout,
         items: [{ id: product.id, qty: 1 }],
       })
@@ -295,6 +298,7 @@ test('checkout is atomic, server-priced and idempotent; cancellation restocks on
   const { manager, customer } = await fixture(t);
   await manager('/manager/products/TK-001/stock', 'PATCH', { stock: 1 });
   const first = await customer('/orders', 'POST', {
+    payment: card(),
     ...checkout,
     items: [{ id: 'TK-001', qty: 1, price: 1 }],
     price: 1,
@@ -305,11 +309,15 @@ test('checkout is atomic, server-priced and idempotent; cancellation restocks on
     first.body.state.orders.find((o) => o.id === id).items[0].price,
     1250,
   );
-  const repeated = await customer('/orders', 'POST', checkout);
+  const repeated = await customer('/orders', 'POST', {
+    payment: card(),
+    ...checkout,
+  });
   assert.equal(repeated.body.data, id);
   assert.equal(
     (
       await customer('/orders', 'POST', {
+        payment: card(),
         ...checkout,
         key: 'another-checkout',
       })
@@ -337,8 +345,16 @@ test('concurrent purchases cannot oversell the final unit', async (t) => {
   });
   await manager('/manager/products/TK-001/stock', 'PATCH', { stock: 1 });
   const results = await Promise.all([
-    customer('/orders', 'POST', { ...checkout, key: 'race-1' }),
-    secondCustomer('/orders', 'POST', { ...checkout, key: 'race-2' }),
+    customer('/orders', 'POST', {
+      payment: card(),
+      ...checkout,
+      key: 'race-1',
+    }),
+    secondCustomer('/orders', 'POST', {
+      payment: card(),
+      ...checkout,
+      key: 'race-2',
+    }),
   ]);
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
   assert.equal((await manager('/state')).body.state.products[0].stock, 0);
@@ -706,6 +722,7 @@ test('undelivered and cancelled purchases do not allow another review', async (t
   const buy = async () =>
     (
       await customer('/orders', 'POST', {
+        payment: card(),
         ...checkout,
         key: randomUUID(),
         items: [{ id: 'TK-002', qty: 1 }],
@@ -765,7 +782,10 @@ test('state persists after reconnecting to the database and passwords are hashed
 
 test('new delivered purchases accept valid selective returns, never duplicate or invalid quantities', async (t) => {
   const { manager, customer } = await fixture(t);
-  const placed = await customer('/orders', 'POST', checkout);
+  const placed = await customer('/orders', 'POST', {
+    payment: card(),
+    ...checkout,
+  });
   const id = placed.body.data;
   await manager(`/manager/orders/${id}/status`, 'PATCH', {
     status: 'In transit',

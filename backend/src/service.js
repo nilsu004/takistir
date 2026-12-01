@@ -76,7 +76,7 @@ function productFromRow(r) {
 }
 
 /** Orders with their items and return requests, in the API's shape. */
-async function loadOrders(c, whereSql, params) {
+export async function loadOrders(c, whereSql, params) {
   const { rows: orders } = await c.query(
     `SELECT o.*, COALESCE(v.customer_name, u.name) AS customer_name,
        COALESCE(v.customer_email, u.email) AS customer_email,
@@ -439,7 +439,12 @@ async function existingCheckout(c, user, key) {
   return rows[0]?.id;
 }
 
-export async function placeOrder(c, user, body) {
+/**
+ * Creates the order, decreases stock and records the successful payment in one
+ * transaction. paymentKey is the client's payment attempt key (SCRUM-58);
+ * callers inside the server may leave it out.
+ */
+export async function placeOrder(c, user, body, { paymentKey } = {}) {
   customer(user);
   const key = text(body.key, 'Checkout key', 100);
   const prior = await existingCheckout(c, user, key);
@@ -530,7 +535,7 @@ export async function placeOrder(c, user, body) {
   await recordMockPayment(c, {
     customerId: user.id,
     checkoutKey: key,
-    attemptKey: `order:${id}`,
+    attemptKey: paymentKey ?? `order:${id}`,
     outcome: 'succeeded',
     orderId: id,
   });
@@ -543,12 +548,21 @@ export async function cancelOrder(c, user, id) {
   if (order.status !== 'Processing')
     fail(409, 'Only Processing orders can be cancelled.');
   await c.query("UPDATE orders SET status = 'Cancelled' WHERE id = $1", [id]);
-  if (order.inventory_reserved)
-    await c.query(
-      `UPDATE products p SET stock_quantity = p.stock_quantity + i.quantity
-       FROM order_items i WHERE i.order_id = $1 AND p.id = i.product_id`,
+  if (order.inventory_reserved) {
+    // Match checkout/refund product lock order. UPDATE ... FROM does not
+    // guarantee a row order when two multi-product orders are cancelled.
+    const { rows } = await c.query(
+      `SELECT p.id, i.quantity FROM products p
+       JOIN order_items i ON i.product_id = p.id
+       WHERE i.order_id = $1 ORDER BY p.id FOR UPDATE OF p`,
       [id],
     );
+    for (const item of rows)
+      await c.query(
+        'UPDATE products SET stock_quantity = stock_quantity + $2 WHERE id = $1',
+        [item.id, item.quantity],
+      );
+  }
 }
 export async function submitReview(c, user, body) {
   customer(user);

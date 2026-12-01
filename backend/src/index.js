@@ -4,6 +4,8 @@ import { createApp } from './app.js';
 import { createDb, migrate } from './db.js';
 import { seedDemoData } from './seed.js';
 import { startLocalPostgres } from './local-postgres.js';
+import { mailerFromEnv } from './mailer.js';
+import { startInvoiceEmailWorker } from './invoice-email.js';
 
 const port = Number(process.env.PORT ?? 3001);
 const host = process.env.HOST ?? '127.0.0.1';
@@ -48,7 +50,16 @@ if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`);
 if (!production && (await seedDemoData(db)))
   console.log('Seeded demo catalogue, orders and test accounts.');
 
-const server = createApp({ db }).listen(port, host);
+// SCRUM-61: invoice emails. With SMTP_* settings in backend/.env they are sent;
+// otherwise they are saved as .eml files in backend/data/outbox.
+const mailer = mailerFromEnv(process.env, {
+  outboxDir: fileURLToPath(new URL('../data/outbox', import.meta.url)),
+});
+console.log(`Invoice emails: ${mailer.describe}`);
+const invoiceEmails = startInvoiceEmailWorker(db, mailer);
+invoiceEmails.kick();
+
+const server = createApp({ db, invoiceEmails }).listen(port, host);
 
 server.on('listening', () => {
   console.log(`Takistir API listening at http://${host}:${port}`);
@@ -67,6 +78,7 @@ server.on('error', (error) => {
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
+    invoiceEmails.stop();
     server.close(async () => {
       await db.close();
       await localPostgres?.stop();
