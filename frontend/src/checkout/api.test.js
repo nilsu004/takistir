@@ -13,6 +13,7 @@ const address = {
   street: 'Test Sokak 56',
   city: 'İstanbul',
   postcode: '34000',
+  phone: '+90 555 010 20 30',
 };
 async function setup(t, options = {}) {
   const { db } = await freshDb(t);
@@ -93,6 +94,7 @@ test('real checkout confirms purchase-time prices/address, decreases stock and e
   assert.equal(result.error, '');
   assert.equal(result.order.items[0].price, 1250);
   assert.match(result.order.address, /Test Sokak 56/);
+  assert.equal(result.order.deliveryPhone, address.phone);
   assert.equal(
     (await db.query("SELECT stock_quantity FROM products WHERE code='TK-001'"))
       .rows[0].stock_quantity,

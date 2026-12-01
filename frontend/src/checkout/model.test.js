@@ -7,11 +7,13 @@ const address = {
   street: 'Test Sokak 1',
   city: 'İstanbul',
   postcode: '34000',
+  phone: '+90 555 010 20 30',
 };
 test('delivery fields are trimmed and unrelated payment fields are never retained', () => {
   const result = validateAddress({
     ...address,
     name: ' Deniz ',
+    phone: `  ${address.phone}  `,
     cardnumber: '4242424242424242',
     securitycode: '123',
   });
@@ -24,6 +26,7 @@ test('blank, malformed and oversized delivery fields are rejected', () => {
     ['street', 300],
     ['city', 160],
     ['postcode', 20],
+    ['phone', 40],
   ])
     for (const value of ['', ' ', null, 'a'.repeat(max + 1)])
       assert(validateAddress({ ...address, [key]: value }).errors[key]);

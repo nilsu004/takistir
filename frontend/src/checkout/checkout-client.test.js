@@ -9,6 +9,7 @@ const address = {
   street: 'Test Sokak',
   city: 'İstanbul',
   postcode: '34000',
+  phone: '+90 555 010 20 30',
 };
 const product = (fields = {}) => ({
   id: 'A',

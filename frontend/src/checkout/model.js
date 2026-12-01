@@ -6,6 +6,7 @@ export function validateAddress(input = {}) {
     ['street', 'Street address', 300],
     ['city', 'City', 160],
     ['postcode', 'Postcode', 20],
+    ['phone', 'Phone', 40],
   ]) {
     address[key] = typeof input[key] === 'string' ? input[key].trim() : '';
     if (!address[key] || address[key].length > max)

@@ -43,7 +43,7 @@ export function Checkout({ step }) {
     if (payment && cartReady && !reviewed) setReviewed(quote);
   }, [payment, cartReady, reviewed, cartItems, total]);
   useEffect(() => {
-    const first = ['name', 'street', 'city', 'postcode'].find(
+    const first = ['name', 'street', 'city', 'postcode', 'phone'].find(
       (name) => errors[name],
     );
     if (first) form.current?.elements.namedItem(first)?.focus();
@@ -348,11 +348,13 @@ export function Checkout({ step }) {
                   'postal-code',
                   20,
                 ],
+                ['phone', 'Phone', address?.phone || '', 'tel', 40],
               ].map(([name, label, defaultValue, autoComplete, maxLength]) => (
                 <div key={name}>
                   <Field
                     label={label}
                     name={name}
+                    type={name === 'phone' ? 'tel' : undefined}
                     defaultValue={defaultValue}
                     autoComplete={autoComplete}
                     maxLength={maxLength}
@@ -388,6 +390,8 @@ export function Checkout({ step }) {
                 {address.street}
                 <br />
                 {address.city} {address.postcode}
+                <br />
+                {address.phone}
               </p>
             </div>
           )}

@@ -1,13 +1,21 @@
 -- SCRUM-45: tests for product search
 BEGIN;
--- Same search as search_products.sql
+-- Same search as search_products.sql (keep the two in sync; the Node test
+-- backend/test/search-query.test.js runs the file itself)
 CREATE FUNCTION pg_temp.search_products(search_text TEXT)
 RETURNS TABLE (name VARCHAR, price NUMERIC, stock_quantity INTEGER)
 LANGUAGE sql AS $$
+    WITH q AS (
+        SELECT '%' || regexp_replace(btrim(search_text, E' \t\r\n'), '([!%_])', '!\1', 'g') || '%' AS pattern
+    )
     SELECT p.name, p.price, p.stock_quantity
     FROM products p
-    WHERE p.name ILIKE '%' || search_text || '%'
-       OR p.description ILIKE '%' || search_text || '%'
+    JOIN categories c ON c.id = p.category_id
+    CROSS JOIN q
+    WHERE NOT p.archived
+      AND NOT c.archived
+      AND (p.name ILIKE q.pattern ESCAPE '!'
+           OR p.description ILIKE q.pattern ESCAPE '!')
     ORDER BY p.price ASC;
 $$;
 
@@ -20,9 +28,13 @@ FROM categories c,
      (VALUES
         ('Zxqtest Gold Ring', 'T-01', 'TEST-0001', 'Plain ring', 5, 300.00),
         ('Plain Necklace', 'T-02', 'TEST-0002', 'Necklace with a zxqtest charm', 0, 100.00),
-        ('Other Watch', 'T-03', 'TEST-0003', 'Nothing special', 3, 200.00)
+        ('Other Watch', 'T-03', 'TEST-0003', 'Nothing special', 3, 200.00),
+        ('Zxqtest 100% Silver', 'T-04', 'TEST-0004', 'Sale_item', 2, 150.00),
+        ('Zxqtest Old Bracelet', 'T-05', 'TEST-0005', 'Deleted product', 4, 50.00)
      ) AS v(name, model, serial, description, stock, price)
 WHERE c.name = 'Test Category';
+
+UPDATE products SET archived = TRUE WHERE serial_number = 'TEST-0005';
 
 DO $$
 DECLARE
@@ -39,7 +51,7 @@ BEGIN
 
     --search is not case-sensitive and checks both name and description
     SELECT count(*) INTO n FROM pg_temp.search_products('ZXQTEST');
-    ASSERT n = 2, 'Test 3 failed: uppercase search should find 2 products';
+    ASSERT n = 3, 'Test 3 failed: uppercase search should find 3 products';
 
     --out-of-stock products are still shown
     SELECT count(*) INTO n FROM pg_temp.search_products('zxqtest') WHERE stock_quantity = 0;
@@ -59,7 +71,21 @@ BEGIN
       AND indexname IN ('products_name_trgm_idx', 'products_description_trgm_idx');
     ASSERT n = 2, 'Test 7 failed: search indexes are missing';
 
-    RAISE NOTICE 'All 7 search tests passed';
+    --% and _ are matched literally, not as wildcards (SCRUM bug)
+    SELECT count(*) INTO n FROM pg_temp.search_products('%');
+    ASSERT n = 1, 'Test 8 failed: "%" should only find the product with % in its name';
+    SELECT count(*) INTO n FROM pg_temp.search_products('_');
+    ASSERT n = 1, 'Test 9 failed: "_" should only find the product with _ in its description';
+
+    --spaces around the search text are ignored
+    SELECT count(*) INTO n FROM pg_temp.search_products('  Zxqtest Gold  ');
+    ASSERT n = 1, 'Test 10 failed: padded search should find 1 product';
+
+    --deleted (archived) products are not returned
+    SELECT count(*) INTO n FROM pg_temp.search_products('Old Bracelet');
+    ASSERT n = 0, 'Test 11 failed: archived product should not be found';
+
+    RAISE NOTICE 'All 11 search tests passed';
 END $$;
 
 ROLLBACK;

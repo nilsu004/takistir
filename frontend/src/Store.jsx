@@ -91,6 +91,12 @@ export function StoreProvider({ children }) {
     }
   }
   useEffect(() => {
+    try {
+      // Remove carts left in the browser by the old preview.
+      localStorage.removeItem('takistir-preview:cart');
+    } catch {
+      /* Storage is optional. */
+    }
     refresh();
     const timer = setInterval(refresh, 3000);
     const onFocus = () => refresh();
