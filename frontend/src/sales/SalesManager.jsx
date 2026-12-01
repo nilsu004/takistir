@@ -371,7 +371,14 @@ function Invoices({ data }) {
                   <td>{money(o.total)}</td>
                   <td>
                     <a className="text-button" href={`#/invoice/${o.id}`}>
-                      View / Print / PDF
+                      View invoice
+                    </a>{' '}
+                    <a
+                      className="button"
+                      href={`/api/orders/${encodeURIComponent(o.id)}/invoice.pdf`}
+                      download
+                    >
+                      Download PDF
                     </a>
                   </td>
                 </tr>
@@ -381,8 +388,8 @@ function Invoices({ data }) {
         </div>
       )}
       <Notice>
-        Open an invoice, then choose Print / Save PDF. In the browser print
-        dialog choose Save as PDF to keep a copy. These are demo documents.
+        Download PDF opens the stored invoice document. You can also open the
+        invoice to view or print it.
       </Notice>
     </section>
   );
