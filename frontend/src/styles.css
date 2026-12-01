@@ -380,6 +380,7 @@ hr {
 }
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 20px;
   padding-block: 20px;
   margin-bottom: 30px;
@@ -1123,7 +1124,6 @@ td {
     padding-block: 32px 85px;
   }
   .filters {
-    flex-wrap: wrap;
     gap: 14px;
   }
   .filters label {

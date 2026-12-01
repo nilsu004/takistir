@@ -94,15 +94,23 @@ export function catalogProducts(
     query = '',
     availability = 'all',
     sort = 'popular',
+    material = 'all',
   } = {},
 ) {
   const search = query.trim().toLowerCase();
+  const metal =
+    material === 'gold'
+      ? /\bgold\b/i
+      : material === 'silver'
+        ? /\bsilver\b/i
+        : null;
   return products
     .filter(
       (p) =>
         !p.archived &&
         (category === 'All accessories' || p.category === category) &&
         `${p.name} ${p.description}`.toLowerCase().includes(search) &&
+        (!metal || metal.test(p.material ?? '')) &&
         (availability !== 'in-stock' || p.stock > 0),
     )
     .sort((a, b) => {

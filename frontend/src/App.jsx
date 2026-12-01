@@ -10,6 +10,7 @@ import ProductManager from './manager/ProductManager.jsx';
 
 function Router() {
   const [hash, setHash] = useState(window.location.hash.slice(1) || '/');
+  const [catalogMaterial, setCatalogMaterial] = useState('all');
   useEffect(() => {
     const onHashChange = () => {
       setHash(window.location.hash.slice(1) || '/');
@@ -36,7 +37,13 @@ function Router() {
       page = <ProductManager />;
       break;
     case 'catalog':
-      page = <Catalog params={params} />;
+      page = (
+        <Catalog
+          params={params}
+          material={catalogMaterial}
+          onMaterialChange={setCatalogMaterial}
+        />
+      );
       break;
     case 'product':
       page = <Product key={id} id={id} />;

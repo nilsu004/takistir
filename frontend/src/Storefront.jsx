@@ -38,7 +38,7 @@ export function Home() {
   );
 }
 
-export function Catalog({ params }) {
+export function Catalog({ params, material, onMaterialChange }) {
   const { products, categories } = useStore();
   const category = params.get('category') || 'All accessories';
   const availability =
@@ -59,6 +59,7 @@ export function Catalog({ params }) {
     availability,
     sort,
     query,
+    material,
   });
   return (
     <main className="container page">
@@ -99,6 +100,17 @@ export function Catalog({ params }) {
             <option value="in-stock">In stock</option>
           </select>
         </label>
+        <label>
+          Material
+          <select
+            value={material}
+            onChange={(event) => onMaterialChange(event.target.value)}
+          >
+            <option value="all">All</option>
+            <option value="gold">Gold</option>
+            <option value="silver">Silver</option>
+          </select>
+        </label>
         <label className="sort-filter">
           Sort by
           <select
@@ -119,8 +131,9 @@ export function Catalog({ params }) {
           title="No products found"
           href="#/catalog"
           action="Clear filters"
+          onAction={() => onMaterialChange('all')}
         >
-          Try another search or category.
+          Try clearing the filters or changing your search.
         </EmptyState>
       )}
     </main>
