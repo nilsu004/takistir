@@ -362,7 +362,11 @@ export async function saveProduct(c, body, editingId) {
     'SELECT code AS id, serial_number AS serial FROM products',
   );
   const { rows: categories } = await c.query(
-    'SELECT id, name FROM categories WHERE NOT archived',
+    // Share the selected category lock until the product write commits.
+    // Category removal takes FOR UPDATE, so it must either see this product
+    // or finish first and make validation reject the archived category.
+    'SELECT id, name FROM categories WHERE name = $1 AND NOT archived FOR SHARE',
+    [draft.category],
   );
   const error = validateProduct(
     draft,

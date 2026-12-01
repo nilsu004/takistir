@@ -63,7 +63,13 @@ export function validateProduct(product, products, categories, editingId) {
     return 'Select a preview illustration.';
   if (
     required.some(
-      (key) => product[key].length > (key === 'description' ? 2000 : 160),
+      (key) =>
+        product[key].length >
+        (key === 'description'
+          ? 2000
+          : ['model', 'serial', 'warranty'].includes(key)
+            ? 100
+            : 160),
     )
   )
     return 'A product field exceeds its maximum length.';
