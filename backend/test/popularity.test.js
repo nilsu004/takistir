@@ -8,6 +8,7 @@ import { createApp } from '../src/app.js';
 import { products as seedProducts } from '../../shared/seed.js';
 import { catalogProducts } from '../../shared/catalog-rules.js';
 import { freshDb, stopServer } from './postgres.js';
+import { seedDemoData } from '../src/seed.js';
 
 after(stopServer);
 
@@ -182,4 +183,61 @@ test('a sale does not change the rating count', async (t) => {
   const before = (await product('TK-002')).publishedRating.count;
   await buy('TK-002', 2);
   assert.equal((await product('TK-002')).publishedRating.count, before);
+});
+
+// Databases seeded before this fix stored popularity as the rating count.
+async function previouslySeeded(t) {
+  const { db } = await freshDb(t);
+  for (const p of seedProducts)
+    await db.query(
+      'UPDATE products SET seed_rating_count = $2 WHERE code = $1',
+      [p.id, p.popularity],
+    );
+  return db;
+}
+const ratingCounts = async (db) =>
+  Object.fromEntries(
+    (await db.query('SELECT code, seed_rating_count FROM products')).rows.map(
+      (r) => [r.code, r.seed_rating_count],
+    ),
+  );
+
+test('an existing demo database gets the corrected seeded rating counts', async (t) => {
+  const db = await previouslySeeded(t);
+  assert.equal((await ratingCounts(db))['TK-001'], seeded('TK-001').popularity);
+  assert.equal(await seedDemoData(db), false);
+  const counts = await ratingCounts(db);
+  for (const p of seedProducts) assert.equal(counts[p.id], p.ratingCount, p.id);
+});
+
+test('the rating-count upgrade keeps reviews and edited data', async (t) => {
+  const db = await previouslySeeded(t);
+  // A count someone changed on purpose is not the old imported value.
+  await db.query(
+    "UPDATE products SET seed_rating_count = 40 WHERE code = 'TK-003'",
+  );
+  // A product whose seeded rating was edited is no longer imported data.
+  await db.query("UPDATE products SET seed_rating = 3.5 WHERE code = 'TK-005'");
+  const reviews = async () =>
+    (await db.query('SELECT * FROM reviews ORDER BY id')).rows;
+  const before = await reviews();
+  assert.ok(before.length > 0, 'seed should contain reviews');
+  const products = async () =>
+    (
+      await db.query(
+        `SELECT code, name, price, stock_quantity, popularity, seed_rating
+         FROM products ORDER BY code`,
+      )
+    ).rows;
+  const productsBefore = await products();
+
+  assert.equal(await seedDemoData(db), false);
+  assert.equal(await seedDemoData(db), false); // running twice is harmless
+
+  const counts = await ratingCounts(db);
+  assert.equal(counts['TK-003'], 40);
+  assert.equal(counts['TK-005'], seeded('TK-005').popularity);
+  assert.equal(counts['TK-001'], seeded('TK-001').ratingCount);
+  assert.deepEqual(await reviews(), before);
+  assert.deepEqual(await products(), productsBefore);
 });

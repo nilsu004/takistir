@@ -68,11 +68,24 @@ async function seedDemoAccounts(c) {
   }
 }
 
+// Earlier seeds stored each product's popularity as its seeded rating count
+// (SCRUM-136). Upgrade only rows that still hold exactly that imported value
+// for an imported demo product; edited counts and submitted reviews are left alone.
+async function upgradeSeedRatingCounts(c) {
+  for (const p of products)
+    await c.query(
+      `UPDATE products SET seed_rating_count = $2
+       WHERE code = $1 AND seed_rating_count = $3 AND seed_rating = $4
+         AND seed_rating_count <> $2`,
+      [p.id, p.ratingCount, p.popularity, p.rating],
+    );
+}
+
 /**
  * Loads the storefront demo catalogue, accounts, orders and reviews into an
  * empty database (the same data the former SQLite adapter created).
- * Existing databases only get missing local demo accounts; their catalogue and
- * account values are preserved. Returns true only when the catalogue is seeded.
+ * Existing databases only get missing local demo accounts and the imported
+ * rating-count upgrade; their other catalogue and account values are preserved. Returns true only when the catalogue is seeded.
  */
 export async function seedDemoData(db) {
   return db.tx(async (c) => {
@@ -80,7 +93,10 @@ export async function seedDemoData(db) {
     const populated =
       (await c.query('SELECT 1 FROM users LIMIT 1')).rowCount > 0;
     await seedDemoAccounts(c);
-    if (populated) return false;
+    if (populated) {
+      await upgradeSeedRatingCounts(c);
+      return false;
+    }
 
     const categoryIds = new Map();
     for (const name of initialCategories) {
