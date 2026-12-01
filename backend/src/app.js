@@ -1,3 +1,4 @@
+import { customerOrders, deliveryList, orderDetail } from './order-history.js';
 import {
   salesManager,
   setPricing,
@@ -383,6 +384,22 @@ export function createApp({
       }),
     );
   });
+  // SCRUM-64: order history and the Product Manager's delivery list.
+  // Read-only; status changes stay on PATCH /api/manager/orders/:id/status.
+  const read = (fn) => async (req, res) =>
+    res.json(await db.tx((c) => fn(c, req), { readOnly: true }));
+  app.get(
+    '/api/orders',
+    read((c, req) => customerOrders(c, req.user, req.query)),
+  );
+  app.get(
+    '/api/orders/:id',
+    read((c, req) => orderDetail(c, req.user, req.params.id)),
+  );
+  app.get(
+    '/api/manager/deliveries',
+    read((c, req) => deliveryList(c, req.user, req.query)),
+  );
   app.use((_req, res) => res.status(404).json({ error: 'Route not found.' }));
   app.use((error, _req, res, _next) => {
     if (error.type === 'entity.parse.failed')

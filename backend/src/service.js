@@ -76,7 +76,7 @@ function productFromRow(r) {
 }
 
 /** Orders with their items and return requests, in the API's shape. */
-async function loadOrders(c, whereSql, params) {
+export async function loadOrders(c, whereSql, params) {
   const { rows: orders } = await c.query(
     `SELECT o.*, COALESCE(v.customer_name, u.name) AS customer_name,
        COALESCE(v.customer_email, u.email) AS customer_email,
