@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button, EmptyState, Field, Notice } from '../components.jsx';
 import { useStore } from '../Store.jsx';
+import { useApiResource } from '../use-api-resource.js';
+import { ordersPath } from '../orders/orders-client.js';
 import { displayDate, money } from '../data.js';
 import { orderStatuses, productImages } from './model.js';
 import './manager.css';
@@ -466,23 +468,31 @@ function Categories() {
 }
 
 function Deliveries() {
-  const { orders, allProducts, updateOrderStatus } = useStore();
+  const { user, updateOrderStatus } = useStore();
   const [filter, setFilter] = useState('All');
-  const [selected, setSelected] = useState(null);
   const [error, setError] = useState('');
-  const order = orders.find((o) => o.id === selected);
-  const shown = orders.filter((o) => filter === 'All' || o.status === filter);
+  const [updating, setUpdating] = useState(false);
+  const {
+    data,
+    loading,
+    error: loadError,
+    reload,
+  } = useApiResource(
+    ordersPath('/manager/deliveries', { status: filter }),
+    user?.id,
+  );
+  const deliveries = data || [];
   return (
     <>
       <h2>Orders & deliveries</h2>
       <p className="muted">
-        Purchase-time prices are retained. Delivery completion follows the order
-        status.
+        Purchase-time prices are retained. Open deliveries appear first, oldest
+        first.
       </p>
       <label className="field">
         Filter by status
         <select
-          aria-label="Review status"
+          aria-label="Delivery status"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         >
@@ -491,168 +501,130 @@ function Deliveries() {
           ))}
         </select>
       </label>
-      <div className="table-scroll">
-        <table>
-          <caption className="sr-only">Order list</caption>
-          <thead>
-            <tr>
-              <th>Order / customer</th>
-              <th>Date</th>
-              <th>Total paid</th>
-              <th>Status</th>
-              <th>Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((o) => (
-              <tr key={o.id}>
-                <td>
-                  <strong>{o.id}</strong>
-                  <small>{o.customerId}</small>
-                </td>
-                <td>{displayDate(o.date)}</td>
-                <td>
-                  {money(o.items.reduce((sum, i) => sum + i.price * i.qty, 0))}
-                </td>
-                <td>
-                  <span className={`badge ${o.status.toLowerCase()}`}>
-                    {o.status}
-                  </span>
-                </td>
-                <td>
-                  <Button
-                    secondary
-                    onClick={() => {
-                      setSelected(o.id);
-                      setError('');
-                    }}
-                  >
-                    View delivery<span className="sr-only"> {o.id}</span>
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!shown.length && <EmptyState title="No orders in this status" />}
-      {order && (
-        <section
-          className="panel manager-delivery"
-          aria-label={`Delivery ${order.deliveryId}`}
-        >
-          <div className="section-heading">
-            <h2>{order.deliveryId}</h2>
-            <Button secondary onClick={() => setSelected(null)}>
-              Close details
-            </Button>
-          </div>
-          <dl className="manager-facts">
-            <div>
-              <dt>Order / customer ID</dt>
-              <dd>
-                {order.id} / {order.customerId}
-              </dd>
-            </div>
-            <div>
-              <dt>Delivery address</dt>
-              <dd>{order.address}</dd>
-            </div>
-            {order.deliveryPhone && (
-              <div>
-                <dt>Delivery phone</dt>
-                <dd>{order.deliveryPhone}</dd>
-              </div>
-            )}
-            <div>
-              <dt>Tracking reference</dt>
-              <dd>{order.tracking || 'Not assigned in this demo'}</dd>
-            </div>
-            <div>
-              <dt>Completion status</dt>
-              <dd>
-                {order.status === 'Delivered'
-                  ? 'Complete'
-                  : order.status === 'Cancelled'
-                    ? 'Cancelled · no delivery'
-                    : 'Incomplete'}{' '}
-                · {order.status}
-              </dd>
-            </div>
-          </dl>
-          <div className="table-scroll">
-            <table>
-              <caption className="sr-only">Delivery items</caption>
-              <thead>
-                <tr>
-                  <th>Product / ID</th>
-                  <th>Quantity</th>
-                  <th>Unit price paid</th>
-                  <th>Total price</th>
-                </tr>
-              </thead>
-              <tbody>
-                {order.items.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      {item.name ||
-                        allProducts.find((p) => p.id === item.id)?.name}
-                      <small>{item.id}</small>
-                    </td>
-                    <td>{item.qty}</td>
-                    <td>{money(item.price)}</td>
-                    <td>{money(item.price * item.qty)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <form
-            className="manager-category-form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setError(
-                await updateOrderStatus(
-                  order.id,
-                  new FormData(e.currentTarget).get('status'),
-                ),
-              );
-            }}
-            key={`${order.id}-${order.status}`}
+      {error && <Notice error>{error}</Notice>}
+      {loading ? (
+        <Notice>Loading deliveries…</Notice>
+      ) : loadError ? (
+        <Notice error>{loadError.message}</Notice>
+      ) : !deliveries.length ? (
+        <EmptyState title="No orders in this status" />
+      ) : (
+        deliveries.map((delivery) => (
+          <section
+            className="panel manager-delivery"
+            key={delivery.orderId}
+            aria-label={`Delivery ${delivery.deliveryId}`}
           >
-            <label className="field">
-              Next order status
-              <select
-                name="status"
-                disabled={['Delivered', 'Cancelled'].includes(order.status)}
-                defaultValue={
-                  orderStatuses[orderStatuses.indexOf(order.status) + 1] ||
-                  order.status
-                }
-              >
-                {['Delivered', 'Cancelled'].includes(order.status) ? (
-                  <option>{order.status}</option>
-                ) : (
-                  <option>
-                    {orderStatuses[orderStatuses.indexOf(order.status) + 1]}
-                  </option>
-                )}
-              </select>
-            </label>
-            <Button
-              type="submit"
-              disabled={['Delivered', 'Cancelled'].includes(order.status)}
-            >
-              Update status
-            </Button>
-          </form>
-          {error && (
-            <p role="alert" className="manager-error">
-              {error}
+            <h3>{delivery.deliveryId}</h3>
+            <dl className="manager-facts">
+              <div>
+                <dt>Order / customer ID</dt>
+                <dd>
+                  {delivery.orderId} / {delivery.customerId}
+                </dd>
+              </div>
+              <div>
+                <dt>Customer</dt>
+                <dd>{delivery.customerName}</dd>
+              </div>
+              <div>
+                <dt>Date</dt>
+                <dd>{displayDate(delivery.date)}</dd>
+              </div>
+              <div>
+                <dt>Delivery address</dt>
+                <dd>{delivery.address}</dd>
+              </div>
+              {delivery.phone && (
+                <div>
+                  <dt>Delivery phone</dt>
+                  <dd>{delivery.phone}</dd>
+                </div>
+              )}
+              {delivery.tracking && (
+                <div>
+                  <dt>Tracking reference</dt>
+                  <dd>{delivery.tracking}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Completed</dt>
+                <dd>{delivery.completed ? 'Yes' : 'No'}</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd>{delivery.status}</dd>
+              </div>
+            </dl>
+            <div className="table-scroll">
+              <table>
+                <caption className="sr-only">Delivery items</caption>
+                <thead>
+                  <tr>
+                    <th>Product / ID</th>
+                    <th>Quantity</th>
+                    <th>Unit price paid</th>
+                    <th>Total price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {delivery.items.map((item) => (
+                    <tr key={item.productId}>
+                      <td>
+                        {item.name}
+                        <small>{item.productId}</small>
+                      </td>
+                      <td>{item.qty}</td>
+                      <td>{money(item.unitPrice)}</td>
+                      <td>{money(item.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <strong>Total paid: {money(delivery.total)}</strong>
             </p>
-          )}
-          <ManagerInvoice order={order} />
-        </section>
+            <div className="button-row">
+              <a
+                className="button button-secondary"
+                href={`#/invoice/${encodeURIComponent(delivery.orderId)}`}
+              >
+                View invoice
+              </a>
+              <Button
+                disabled={
+                  updating ||
+                  !['Processing', 'In transit'].includes(delivery.status)
+                }
+                onClick={async () => {
+                  setUpdating(true);
+                  setError('');
+                  try {
+                    const failure = await updateOrderStatus(
+                      delivery.orderId,
+                      delivery.status === 'Processing'
+                        ? 'In transit'
+                        : 'Delivered',
+                    );
+                    setError(failure || '');
+                    if (!failure) reload();
+                  } catch (failure) {
+                    setError(failure.message);
+                  } finally {
+                    setUpdating(false);
+                  }
+                }}
+              >
+                {delivery.status === 'Processing'
+                  ? 'Mark in transit'
+                  : delivery.status === 'In transit'
+                    ? 'Mark delivered'
+                    : 'Delivery closed'}
+              </Button>
+            </div>
+          </section>
+        ))
       )}
     </>
   );

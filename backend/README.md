@@ -83,6 +83,12 @@ Mutations return `{ data, state }`; the state has a revision and is filtered by 
 
 Every change runs in one PostgreSQL transaction (`src/db.js`, `tx`); if any step fails, nothing is saved. Checkout locks the purchased product rows with `SELECT … FOR UPDATE` in id order, so competing buyers cannot oversell and two carts with the same items in a different order cannot deadlock. A `CHECK` constraint also keeps stock non-negative. A checkout key prevents retrying the same purchase from decrementing stock twice. Prices come from the server; client price fields cannot change order totals. Product Manager cannot set price or discount fields. New products await Sales Manager pricing and cannot be purchased yet. Removal archives products, preserving purchase-time order/invoice names, images and paid prices.
 
+## Public catalog
+
+- `GET /api/categories` returns `{ data: [categoryName, ...] }`.
+- `GET /api/products` returns `{ data: [product, ...] }`. Optional parameters are `category` (exact category name), `q` (literal substring of name or description), and `sort` (`price-asc`, `price-desc`, or `popularity`). Sold-out products remain searchable with `available: false`.
+- `GET /api/products/:id` returns a product directly, including its current stock and availability. It returns 400 for malformed codes and 404 for missing or archived products.
+
 ## Cart (SCRUM-49)
 
 The [cart data model and database acceptance checks](../docs/cart-schema.md)
@@ -115,6 +121,22 @@ Guests and signed-in customers each have one cart; staff accounts have none (403
 - **Signing in or registering keeps the guest cart (SCRUM-52).** The guest cart from that browser is moved into the account cart and the guest cookie is removed. A product in both carts gets the sum of the quantities, capped at the current stock when it can be bought. Sold-out, removed or unpriced products are moved too and shown with `available: false`, so nothing is silently lost. The login/register response reports this in `data.cart`, for example `{ "merged": 2, "adjusted": [{ "id": "TK-003", "requested": 9, "qty": 6 }], "skipped": [] }` (`skipped`: products over the 100-line limit); `data` is `null` when there was no guest cart. Failed sign-ins and staff accounts leave the guest cart untouched. After signing out, the browser starts with an empty guest cart.
 - **Placing an order updates the cart (SCRUM-55).** In the same transaction as the order and stock decrease, ordered products are removed from the customer's cart (a larger cart quantity is reduced by the ordered amount; other products stay). If the order fails, the cart is unchanged. A retried checkout that returns an existing order does not touch the cart again, so items added afterwards are kept. The frontend's separate `DELETE /api/cart` after checkout is no longer needed but is harmless.
 - Tables: `carts` (exactly one of `customer_id` / `guest_token_hash`) and `cart_items` (one row per product, quantity > 0) in `db/migrations/005_create_carts.sql`, following the SCRUM-48 schema agreed with Mahmut.
+
+## Comment moderation (SCRUM-70)
+
+Product Managers read the pending comments from `GET /api/state` and submit
+`PATCH /api/manager/reviews/:id` with `{ "status": "Approved" }` or
+`{ "status": "Rejected" }`. The response contains the updated role-filtered state.
+Guests receive 401 and other roles receive 403 when attempting moderation.
+Invalid decisions return 400, unknown review IDs return 404, and an already
+moderated review returns 409. Concurrent decisions lock the review row, so only
+one decision succeeds. Rating-only submissions are already approved and have
+no comment to moderate.
+
+Pending and rejected comment text stays visible to its author and Product
+Managers. Other customers and guests receive approved comments only. All
+submitted stars contribute to the public rating immediately, so approving or
+rejecting a comment preserves the rating count and average.
 
 ## Checks and limits
 
