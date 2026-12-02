@@ -100,9 +100,9 @@ export function catalogProducts(
   const search = query.trim().toLowerCase();
   const metal =
     material === 'gold'
-      ? /\bgold\b/i
+      ? /\bgold\b(?![-\s]+tone\b)/i
       : material === 'silver'
-        ? /\bsilver\b/i
+        ? /\bsilver\b(?![-\s]+tone\b)/i
         : null;
   return products
     .filter(

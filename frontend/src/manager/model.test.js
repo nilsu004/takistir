@@ -165,3 +165,29 @@ test('search includes descriptions and sold-out products; filters combine and ar
   );
   assert.deepEqual(catalogProducts(rows, { query: 'missing' }), []);
 });
+
+test('material filters match metals but skip color-only mentions', () => {
+  const rows = [
+    {
+      id: 'TK-020',
+      name: "Rose Gold Women's Watch",
+      material: 'Rose gold-tone stainless steel',
+    },
+    { id: 'TK-005', material: 'Gold-plated brass' },
+    { id: 'sterling', material: '925 sterling silver' },
+    { id: 'gold-color', material: 'Gold tone stainless steel' },
+    { id: 'silver-hyphen', material: 'Silver-tone stainless steel' },
+    { id: 'silver-space', material: 'Silver tone stainless steel' },
+    {
+      id: 'mixed',
+      material: 'Gold-tone stainless steel / 925 sterling silver',
+    },
+    { id: 'mixed-gold', material: 'Silver-tone steel / solid gold' },
+  ].map((row) => ({ name: row.id, description: '', ...row }));
+  const matchingIds = (material) =>
+    catalogProducts(rows, { material }).map((row) => row.id);
+
+  assert.deepEqual(matchingIds('gold'), ['mixed-gold', 'TK-005']);
+  assert.deepEqual(matchingIds('silver'), ['mixed', 'sterling']);
+  assert.ok(matchingIds('all').includes('TK-020'));
+});
