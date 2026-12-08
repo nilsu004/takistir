@@ -237,6 +237,12 @@ export async function view(c, user) {
     ).rows[0].v,
   );
   const categories = await listCategories(c);
+  const { rows: seasonalPicks } = await c.query(
+    `SELECT p.code FROM seasonal_picks sp
+     JOIN products p ON p.id = sp.product_id AND NOT p.archived
+     JOIN categories c ON c.id = p.category_id AND NOT c.archived
+     ORDER BY sp.position`,
+  );
   const orders = user
     ? await loadOrders(
         c,
@@ -292,6 +298,7 @@ export async function view(c, user) {
     revision,
     user: publicUser(user),
     categories,
+    seasonalProductIds: seasonalPicks.map(({ code }) => code),
     products: productRows.map((row) => {
       const product = productFromRow(row);
       const count = (product.ratingCount || 0) + row.published_rating_count;
@@ -332,6 +339,37 @@ export async function view(c, user) {
 }
 
 // ---------- Product Manager ----------
+
+export async function setSeasonalPicks(c, productIds) {
+  if (
+    !Array.isArray(productIds) ||
+    productIds.some(
+      (id) => typeof id !== 'string' || !productIdPattern.test(id),
+    ) ||
+    new Set(productIds).size !== productIds.length
+  )
+    fail(400, 'Select a list of distinct product IDs.');
+
+  // Serialize complete replacements while allowing storefront reads.
+  await c.query('LOCK TABLE seasonal_picks IN SHARE ROW EXCLUSIVE MODE');
+  const { rows } = await c.query(
+    `SELECT p.id, p.code FROM products p
+     JOIN categories c ON c.id = p.category_id AND NOT c.archived
+     WHERE p.code = ANY($1) AND NOT p.archived
+     ORDER BY p.id FOR SHARE OF p`,
+    [productIds],
+  );
+  if (rows.length !== productIds.length)
+    fail(400, 'Seasonal picks must be active products.');
+
+  const ids = new Map(rows.map(({ id, code }) => [code, id]));
+  await c.query('DELETE FROM seasonal_picks');
+  await c.query(
+    `INSERT INTO seasonal_picks (product_id, position)
+     SELECT * FROM unnest($1::integer[]) WITH ORDINALITY`,
+    [productIds.map((code) => ids.get(code))],
+  );
+}
 
 export async function saveProduct(c, body, editingId) {
   const fields = [
@@ -438,7 +476,11 @@ export async function setStock(c, id, stock) {
 }
 export async function addCategory(c, rawName) {
   const name = text(rawName, 'Category', 60);
-  if (['new arrivals', 'all accessories'].includes(name.toLowerCase()))
+  if (
+    ['new arrivals', 'seasonal picks', 'all accessories'].includes(
+      name.toLowerCase(),
+    )
+  )
     fail(409, 'This category name is already used or reserved.');
   // A previously deleted (archived) category with the same name is restored.
   const { rows } = await c.query(

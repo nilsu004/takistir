@@ -73,6 +73,26 @@
   flex-wrap: wrap;
   gap: 14px;
 }
+.manager-seasonal-picker {
+  align-items: end;
+}
+.manager-seasonal-picker .field {
+  flex: 1 1 260px;
+  max-width: 420px;
+  min-width: 0;
+}
+.manager-seasonal-list {
+  margin: 0;
+  padding-inline-start: 24px;
+}
+.manager-seasonal-list li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.manager-seasonal-list strong {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
 .manager-product {
   display: flex;
   gap: 12px;

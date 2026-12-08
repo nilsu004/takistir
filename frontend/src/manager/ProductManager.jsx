@@ -12,6 +12,7 @@ const tabs = [
   'Categories',
   'Orders & deliveries',
   'Review moderation',
+  'Seasonal Picks',
 ];
 const blankProduct = {
   id: '',
@@ -108,8 +109,137 @@ export default function ProductManager() {
         {tab === tabs[1] && <Categories />}
         {tab === tabs[2] && <Deliveries />}
         {tab === tabs[3] && <Reviews />}
+        {tab === tabs[4] && <SeasonalPicksEditor />}
       </fieldset>
     </main>
+  );
+}
+
+function SeasonalPicksEditor() {
+  const { products, seasonalProductIds, saveSeasonalPicks } = useStore();
+  const [draft, setDraft] = useState(null);
+  const [candidate, setCandidate] = useState('');
+  const [error, setError] = useState('');
+  const picks = (draft ?? seasonalProductIds)
+    .map((id) => products.find((product) => product.id === id))
+    .filter(Boolean);
+  const productIds = picks.map(({ id }) => id);
+  const available = products.filter(({ id }) => !productIds.includes(id));
+  const selected = available.some(({ id }) => id === candidate)
+    ? candidate
+    : '';
+  const changed =
+    productIds.length !== seasonalProductIds.length ||
+    productIds.some((id, index) => id !== seasonalProductIds[index]);
+
+  function move(index, offset) {
+    const next = [...productIds];
+    const destination = index + offset;
+    [next[index], next[destination]] = [next[destination], next[index]];
+    setDraft(next);
+  }
+
+  return (
+    <>
+      <div className="section-heading">
+        <h2>Seasonal Picks</h2>
+        <a className="button button-secondary" href="#/seasonal-picks">
+          View seasonal picks ↗
+        </a>
+      </div>
+      <section className="panel form-stack" aria-label="Edit seasonal picks">
+        <div className="manager-actions manager-seasonal-picker">
+          <label className="field">
+            Product
+            <select
+              value={selected}
+              onChange={(event) => setCandidate(event.target.value)}
+            >
+              <option value="">Choose a product</option>
+              {available.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name} · {id}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button
+            secondary
+            disabled={!selected}
+            onClick={() => {
+              setDraft([...productIds, selected]);
+              setCandidate('');
+            }}
+          >
+            Add to picks
+          </Button>
+        </div>
+        {picks.length ? (
+          <ol className="manager-seasonal-list" aria-label="Storefront order">
+            {picks.map(({ id, name }, index) => (
+              <li key={id}>
+                <div className="manager-actions">
+                  <strong>{name}</strong>
+                  <Button
+                    secondary
+                    disabled={index === 0}
+                    aria-label={`Move ${name} up`}
+                    onClick={() => move(index, -1)}
+                  >
+                    Move up
+                  </Button>
+                  <Button
+                    secondary
+                    disabled={index === picks.length - 1}
+                    aria-label={`Move ${name} down`}
+                    onClick={() => move(index, 1)}
+                  >
+                    Move down
+                  </Button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    aria-label={`Remove ${name} from seasonal picks`}
+                    onClick={() =>
+                      setDraft(productIds.filter((pick) => pick !== id))
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="muted">No products selected.</p>
+        )}
+        {error && <Notice error>{error}</Notice>}
+        <div className="manager-actions">
+          <Button
+            disabled={!changed}
+            onClick={async () => {
+              const result = await saveSeasonalPicks(productIds);
+              setError(result);
+              if (!result) setDraft(null);
+            }}
+          >
+            Save seasonal picks
+          </Button>
+          {changed && (
+            <Button
+              secondary
+              onClick={() => {
+                setDraft(null);
+                setCandidate('');
+                setError('');
+              }}
+            >
+              Discard changes
+            </Button>
+          )}
+        </div>
+      </section>
+    </>
   );
 }
 

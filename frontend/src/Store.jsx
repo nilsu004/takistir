@@ -206,6 +206,16 @@ export function StoreProvider({ children }) {
       )
     ).error;
   }
+  async function saveSeasonalPicks(productIds) {
+    return (
+      await mutate(
+        `${managerPath}/seasonal-picks`,
+        'PUT',
+        { productIds },
+        'Seasonal picks saved.',
+      )
+    ).error;
+  }
   async function addCategory(name) {
     return (
       await mutate(
@@ -396,6 +406,7 @@ export function StoreProvider({ children }) {
         salesAction: mutate,
         allProducts,
         categories: snapshot?.categories || [],
+        seasonalProductIds: snapshot?.seasonalProductIds || [],
         orders: snapshot?.orders || [],
         reviews: snapshot?.reviews || [],
         user,
@@ -405,6 +416,7 @@ export function StoreProvider({ children }) {
         saveProduct,
         removeProduct,
         updateStock,
+        saveSeasonalPicks,
         addCategory,
         removeCategory,
         updateOrderStatus,

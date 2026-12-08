@@ -2,6 +2,7 @@ import { products, initialOrders } from '../../shared/seed.js';
 import { initialCategories } from '../../shared/catalog-rules.js';
 import { passwordHash } from './passwords.js';
 import { storeInvoice } from './invoices.js';
+import { setSeasonalPicks } from './service.js';
 
 // Local development/test accounts. Never seeded in production.
 export const demoAccounts = [
@@ -141,6 +142,7 @@ export async function seedDemoData(db) {
       );
       productIds.set(p.id, rows[0].id);
     }
+    await setSeasonalPicks(c, ['TK-001', 'TK-002', 'TK-004']);
 
     // Inserted oldest-first so the history (newest first) keeps the seed order.
     for (const o of [...initialOrders].reverse()) {
