@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
 import { StoreProvider } from './Store.jsx';
 import { Footer, Header, Overlays, EmptyState } from './components.jsx';
-import { Cart, Catalog, Home, Info, Product, Wishlist } from './Storefront.jsx';
+import {
+  Cart,
+  Catalog,
+  Home,
+  Info,
+  Product,
+  SeasonalPicks,
+  Wishlist,
+} from './Storefront.jsx';
 import { Checkout, Confirmation } from './Checkout.jsx';
 import { Invoice, Login, Order, Orders, Profile } from './Account.jsx';
 
@@ -37,6 +45,9 @@ function Router() {
       break;
     case 'catalog':
       page = <Catalog params={params} />;
+      break;
+    case 'seasonal-picks':
+      page = <SeasonalPicks />;
       break;
     case 'product':
       page = <Product key={id} id={id} />;

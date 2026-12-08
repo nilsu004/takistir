@@ -43,6 +43,7 @@ import {
   removeCategory,
   requestReturn,
   saveProduct,
+  setSeasonalPicks,
   setStock,
   submitReview,
   text,
@@ -284,6 +285,12 @@ export function createApp({
     manager,
     (c, r) => setStock(c, r.params.id, r.body?.stock),
     'patch',
+  );
+  mutation(
+    '/api/manager/seasonal-picks',
+    manager,
+    (c, r) => setSeasonalPicks(c, r.body?.productIds),
+    'put',
   );
   mutation('/api/manager/categories', manager, (c, r) =>
     addCategory(c, r.body?.name),

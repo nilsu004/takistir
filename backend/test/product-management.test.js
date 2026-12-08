@@ -5,6 +5,7 @@ import { createApp } from '../src/app.js';
 import { freshDb, stopServer } from './postgres.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { saveProduct } from '../src/service.js';
+import { seedDemoData } from '../src/seed.js';
 
 after(stopServer);
 const product = {
@@ -63,6 +64,81 @@ async function fixture(t) {
   const manager = await login('manager@takistir.local', 'ManagerDemo!24');
   return { db, manager, login, guest: client() };
 }
+
+test('Product Managers can publish an ordered seasonal selection that guests see', async (t) => {
+  const { db, manager, guest, login } = await fixture(t);
+  const path = '/manager/seasonal-picks';
+  const initial = (await guest('/state')).body.state.seasonalProductIds;
+  assert.deepEqual(initial, ['TK-001', 'TK-002', 'TK-004']);
+
+  const picks = { productIds: ['TK-004', 'TK-005', 'TK-002'] };
+  assert.equal((await guest(path, 'PUT', picks)).status, 401);
+  for (const [email, password] of [
+    ['deniz@example.com', 'CustomerDemo!24'],
+    ['sales@takistir.local', 'SalesDemo!24'],
+  ]) {
+    const other = await login(email, password);
+    assert.equal((await other(path, 'PUT', picks)).status, 403);
+  }
+
+  const saved = await manager(path, 'PUT', picks);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.body.state.seasonalProductIds, picks.productIds);
+  assert.deepEqual(
+    (await guest('/state')).body.state.seasonalProductIds,
+    picks.productIds,
+  );
+
+  for (const productIds of [
+    ['TK-004', 'TK-004'],
+    ['TK-002', 'TK-UNKNOWN'],
+    ['TK-005', 'Bad ID'],
+  ]) {
+    assert.equal((await manager(path, 'PUT', { productIds })).status, 400);
+    assert.deepEqual(
+      (await guest('/state')).body.state.seasonalProductIds,
+      picks.productIds,
+    );
+  }
+  assert.equal(
+    (await manager('/manager/products/TK-005', 'DELETE')).status,
+    200,
+  );
+  assert.deepEqual((await guest('/state')).body.state.seasonalProductIds, [
+    'TK-004',
+    'TK-002',
+  ]);
+  assert.equal(
+    (await manager(path, 'PUT', { productIds: ['TK-005'] })).status,
+    400,
+  );
+
+  assert.equal((await manager(path, 'PUT', { productIds: [] })).status, 200);
+  await seedDemoData(db);
+  assert.deepEqual((await guest('/state')).body.state.seasonalProductIds, []);
+});
+
+test('simultaneous seasonal saves publish one complete selection', async (t) => {
+  const { manager, guest } = await fixture(t);
+  const pickLists = [
+    ['TK-001', 'TK-002'],
+    ['TK-004', 'TK-001'],
+  ];
+  const results = await Promise.all(
+    pickLists.map((productIds) =>
+      manager('/manager/seasonal-picks', 'PUT', { productIds }),
+    ),
+  );
+  assert.deepEqual(
+    results.map(({ status }) => status),
+    [200, 200],
+  );
+
+  const { seasonalProductIds } = (await guest('/state')).body.state;
+  assert.ok(
+    pickLists.some((ids) => ids.join(',') === seasonalProductIds.join(',')),
+  );
+});
 
 test('product field lengths match storage limits for create and update without partial writes', async (t) => {
   const { db, manager } = await fixture(t);

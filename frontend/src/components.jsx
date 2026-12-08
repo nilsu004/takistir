@@ -78,14 +78,13 @@ export function Header({ showInvitation = false }) {
         </nav>
       </div>
       <nav className="category-nav container" aria-label="Product categories">
-        {['New arrivals', ...categories, 'All accessories'].map((name) => (
-          <a
-            key={name}
-            href={`#/catalog${['New arrivals', 'All accessories'].includes(name) ? '' : `?category=${encodeURIComponent(name)}`}`}
-          >
+        <a href="#/seasonal-picks">Seasonal Picks</a>
+        {categories.map((name) => (
+          <a key={name} href={`#/catalog?category=${encodeURIComponent(name)}`}>
             {name}
           </a>
         ))}
+        <a href="#/catalog">All accessories</a>
       </nav>
     </header>
   );

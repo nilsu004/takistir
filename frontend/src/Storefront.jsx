@@ -75,6 +75,24 @@ export function Home() {
   );
 }
 
+export function SeasonalPicks() {
+  const { products, seasonalProductIds } = useStore();
+  const picks = seasonalProductIds
+    .map((id) => products.find((product) => product.id === id))
+    .filter(Boolean);
+
+  return (
+    <main className="container page seasonal-page">
+      <h1 className="seasonal-heading">Seasonal Picks</h1>
+      {picks.length ? (
+        <ProductGrid products={picks} />
+      ) : (
+        <EmptyState title="No seasonal picks available" />
+      )}
+    </main>
+  );
+}
+
 export function Catalog({ params }) {
   const { products, categories } = useStore();
   const category = params.get('category') || 'All accessories';
