@@ -1,3 +1,5 @@
+import { products as demoProducts } from './seed.js';
+
 export const productIdPattern = /^[A-Za-z0-9-]{1,40}$/;
 export const orderStatuses = ['Processing', 'In transit', 'Delivered'];
 export const initialCategories = [
@@ -12,6 +14,7 @@ export const productImages = [
   'earrings-card.svg',
   'ring-card.svg',
   'watch-card.svg',
+  ...demoProducts.map(({ image }) => image),
 ];
 
 export function validateProduct(product, products, categories, editingId) {
@@ -59,8 +62,7 @@ export function validateProduct(product, products, categories, editingId) {
     product.stock > 1000000
   )
     return 'Stock must be a whole number between 0 and 1,000,000.';
-  if (!productImages.includes(product.image))
-    return 'Select a preview illustration.';
+  if (!productImages.includes(product.image)) return 'Select a product image.';
   if (
     required.some(
       (key) =>

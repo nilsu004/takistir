@@ -11,34 +11,71 @@ import { money, navigate } from './data.js';
 import { catalogProducts, publishedRating } from './manager/model.js';
 import { useStore } from './Store.jsx';
 
+const metals = [
+  { name: 'Silver', value: 'silver', image: 'emerald-stone-ring.jpg' },
+  { name: 'Gold', value: 'gold', image: 'gold-plated-signet-ring.jpg' },
+];
+
 export function Home() {
   const { products } = useStore();
+  const featured = catalogProducts(products).slice(0, 4);
   return (
     <main className="container home-page">
-      <h1 className="sr-only">Takıştır accessories</h1>
-      <section className="hero" aria-label="New arrivals">
+      <section className="hero" aria-labelledby="campaign-heading">
+        <img
+          className="hero-art"
+          src="/assets/takistir-luna-reveal.jpg"
+          alt="Luna Pearl Necklace falling onto a silver tray held by a white-gloved hand"
+          width="1672"
+          height="941"
+          fetchPriority="high"
+        />
         <div className="hero-copy">
-          <p className="eyebrow">Takıştır / New arrivals</p>
-          <a className="button button-secondary" href="#/catalog">
-            Browse products →
+          <h1 id="campaign-heading">Find your kind of shine.</h1>
+          <a className="button" href="#/catalog">
+            Explore the collection <span aria-hidden="true">→</span>
           </a>
         </div>
-        <div className="hero-art">
-          <img
-            src="/assets/necklace-hero.svg"
-            alt="Gold necklace with a pearl pendant"
-          />
+      </section>
+      <section className="metal-section" aria-labelledby="metal-heading">
+        <h2 id="metal-heading">Are you a silver or gold person?</h2>
+        <div className="metal-cards">
+          {metals.map(({ name, value, image }) => (
+            <a
+              key={value}
+              className={`metal-card metal-card-${value}`}
+              href={`#/catalog?material=${value}`}
+            >
+              <span>
+                {`Shop ${name}`} <span aria-hidden="true">→</span>
+              </span>
+              <img
+                src={`/assets/${image}`}
+                alt=""
+                width="1000"
+                height="872"
+                loading="lazy"
+              />
+            </a>
+          ))}
         </div>
       </section>
-      <section className="featured">
-        <h2>Featured products</h2>
-        <ProductGrid products={products} />
-      </section>
+      {featured.length > 0 && (
+        <section className="featured">
+          <div className="section-heading">
+            <h2>Featured products</h2>
+            <a className="text-button" href="#/catalog">
+              View all accessories <span aria-hidden="true">→</span>
+            </a>
+          </div>
+          <ProductGrid products={featured} />
+        </section>
+      )}
     </main>
   );
 }
 
-export function Catalog({ params, material, onMaterialChange }) {
+export function Catalog({ params }) {
   const { products, categories } = useStore();
   const category = params.get('category') || 'All accessories';
   const availability =
@@ -47,6 +84,10 @@ export function Catalog({ params, material, onMaterialChange }) {
     ? params.get('sort')
     : 'popular';
   const query = params.get('q') || '';
+  const requestedMaterial = params.get('material');
+  const material = metals.some(({ value }) => value === requestedMaterial)
+    ? requestedMaterial
+    : 'all';
   function setFilter(key, value) {
     const next = new URLSearchParams(params);
     if (value === 'all' || value === 'popular' || value === 'All accessories')
@@ -63,7 +104,7 @@ export function Catalog({ params, material, onMaterialChange }) {
   });
   return (
     <main className="container page">
-      <div className="page-heading">
+      <div className="page-heading catalog-heading">
         <div>
           <p className="breadcrumb">
             <a href="#/">Home</a> / Products
@@ -73,6 +114,46 @@ export function Catalog({ params, material, onMaterialChange }) {
             {shown.length} {shown.length === 1 ? 'product' : 'products'}
           </p>
         </div>
+        <img
+          className="catalog-holiday-art"
+          src="/assets/takistir-holiday-fir.jpg"
+          alt=""
+          width="1440"
+          height="810"
+        />
+      </div>
+      <div className="metal-filter" role="group" aria-label="Material">
+        <p className="metal-filter-question">
+          Are you a{' '}
+          <button
+            type="button"
+            className="metal-option metal-option-gold"
+            aria-label="Gold"
+            aria-pressed={material === 'gold'}
+            onClick={() => setFilter('material', 'gold')}
+          >
+            gold
+          </button>{' '}
+          or a{' '}
+          <button
+            type="button"
+            className="metal-option metal-option-silver"
+            aria-label="Silver"
+            aria-pressed={material === 'silver'}
+            onClick={() => setFilter('material', 'silver')}
+          >
+            silver
+          </button>{' '}
+          person?
+        </p>
+        <button
+          type="button"
+          className="metal-option metal-option-all"
+          aria-pressed={material === 'all'}
+          onClick={() => setFilter('material', 'all')}
+        >
+          All
+        </button>
       </div>
       <div className="filters">
         <label>
@@ -100,17 +181,6 @@ export function Catalog({ params, material, onMaterialChange }) {
             <option value="in-stock">In stock</option>
           </select>
         </label>
-        <label>
-          Material
-          <select
-            value={material}
-            onChange={(event) => onMaterialChange(event.target.value)}
-          >
-            <option value="all">All</option>
-            <option value="gold">Gold</option>
-            <option value="silver">Silver</option>
-          </select>
-        </label>
         <label className="sort-filter">
           Sort by
           <select
@@ -131,7 +201,6 @@ export function Catalog({ params, material, onMaterialChange }) {
           title="No products found"
           href="#/catalog"
           action="Clear filters"
-          onAction={() => onMaterialChange('all')}
         >
           Try clearing the filters or changing your search.
         </EmptyState>
@@ -376,23 +445,29 @@ export function Product({ id }) {
 export { Cart } from './cart/Cart.jsx';
 
 export function Wishlist() {
-  const { products, wishlist } = useStore();
+  const { products, wishlist, user } = useStore();
+  const savedProducts = products.filter(({ id }) => wishlist.includes(id));
   return (
-    <main className="container page">
-      <h1>Wishlist</h1>
-      <Notice>
-        Sign in as a customer and save products to receive in-app demo discount
-        notifications. Guest favourites stay in this browser.
-      </Notice>
-      {wishlist.length ? (
-        <ProductGrid
-          products={products.filter((p) => wishlist.includes(p.id))}
-        />
-      ) : (
-        <EmptyState title="Your wishlist is empty">
-          Save products with the heart button to find them here.
-        </EmptyState>
-      )}
+    <main className="page wishlist-page">
+      <div className="container">
+        <h1>Wishlist</h1>
+        <div className="wishlist-items">
+          {!user && (
+            <p className="wishlist-note">
+              Guest favourites stay in this browser.{' '}
+              <a href="#/login?next=%2Fwishlist">Sign in</a> for discount
+              notifications.
+            </p>
+          )}
+          {savedProducts.length ? (
+            <ProductGrid products={savedProducts} />
+          ) : (
+            <EmptyState title="Your wishlist is empty">
+              Save products with the heart button to find them here.
+            </EmptyState>
+          )}
+        </div>
+      </div>
     </main>
   );
 }

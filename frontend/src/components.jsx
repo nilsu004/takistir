@@ -20,16 +20,27 @@ export function Button({
   );
 }
 
-export function Header() {
+export function Header({ showInvitation = false }) {
   const { cart, user, categories, notifications } = useStore();
   const [search, setSearch] = useState('');
   const count = cart.reduce((sum, item) => sum + item.qty, 0);
   return (
     <header className="site-header">
-      <div className="brand-strip" aria-hidden="true" />
+      {showInvitation ? (
+        <div className="brand-invitation">
+          <img src="/assets/takistir-invitation-banner.jpg" alt="" />
+        </div>
+      ) : (
+        <div className="brand-strip" aria-hidden="true" />
+      )}
       <div className="header-main container">
         <a className="brand" href="#/" aria-label="Takıştır home">
-          Takıştır
+          <img
+            className="brand-mark"
+            src="/assets/takistir-monogram.png"
+            alt=""
+          />
+          <span>akıştır</span>
         </a>
         <form
           className="search"
@@ -50,9 +61,7 @@ export function Header() {
           </button>
         </form>
         <nav className="account-nav" aria-label="Account navigation">
-          <a href={user ? '#/account' : '#/login'}>
-            {user ? 'My account' : 'My account'}
-          </a>
+          <a href={user ? '#/account' : '#/login'}>My account</a>
           {user?.role === 'product-manager' && (
             <a href="#/product-manager">Management panel</a>
           )}
@@ -375,8 +384,11 @@ export function Overlays() {
           className="chat-launcher"
           onClick={() => setChatOpen(true)}
           aria-label="Open live chat"
+          title="Live chat"
         >
-          Live chat ↗
+          <span className="chat-launcher-icon" aria-hidden="true">
+            ···
+          </span>
         </button>
       )}
       {toast && (
