@@ -305,11 +305,11 @@ function ProductForm({ product, onClose }) {
             required
           />
           <label className="field">
-            Preview illustration *
+            Product image *
             <select name="image" defaultValue={draft.image}>
               {productImages.map((image) => (
                 <option key={image} value={image}>
-                  {image.replace('-card.svg', '')}
+                  {image.replace(/-card\.svg$|\.jpg$/, '').replaceAll('-', ' ')}
                 </option>
               ))}
             </select>

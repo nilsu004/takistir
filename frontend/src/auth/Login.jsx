@@ -272,6 +272,14 @@ export function Login({ register = false, next = '/account' }) {
           </>
         )}
       </div>
+      <div className="auth-art">
+        <img
+          src="/assets/takistir-watch-invitation.jpg"
+          alt="Classic Leather Watch in a burgundy box, presented with a gold-sealed Takıştır envelope"
+          width="960"
+          height="1200"
+        />
+      </div>
     </main>
   );
 }

@@ -75,7 +75,7 @@ test('a guest can add an item; the cart cookie is HttpOnly and the price comes f
     {
       id: 'TK-001',
       name: 'Luna Pearl Necklace',
-      image: 'necklace-card.svg',
+      image: 'luna-pearl-necklace.jpg',
       price: 1250,
       qty: 2,
       stock: 12,
