@@ -463,6 +463,24 @@ hr {
 .page-heading .muted {
   margin-bottom: 0;
 }
+.seasonal-page {
+  max-width: 1000px;
+}
+.seasonal-heading {
+  margin-bottom: 28px;
+  padding: 18px 20px;
+  border: 1px solid var(--gold);
+  background: linear-gradient(108deg, #310b1a, #591c31 55%, #360e20);
+  color: #f4d99d;
+  font-size: clamp(38px, 6vw, 64px);
+  line-height: 1.1;
+  text-align: center;
+}
+@media (min-width: 801px) {
+  .seasonal-page .product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .catalog-heading {
   position: relative;
   isolation: isolate;

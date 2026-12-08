@@ -15,6 +15,10 @@ const metals = [
   { name: 'Silver', value: 'silver', image: 'emerald-stone-ring.jpg' },
   { name: 'Gold', value: 'gold', image: 'gold-plated-signet-ring.jpg' },
 ];
+const seasonalCollection = {
+  title: 'Pearl Collection',
+  productIds: ['TK-001', 'TK-002', 'TK-004'],
+};
 
 export function Home() {
   const { products } = useStore();
@@ -70,6 +74,24 @@ export function Home() {
           </div>
           <ProductGrid products={featured} />
         </section>
+      )}
+    </main>
+  );
+}
+
+export function SeasonalPicks() {
+  const { products } = useStore();
+  const picks = seasonalCollection.productIds
+    .map((id) => products.find((product) => product.id === id))
+    .filter(Boolean);
+
+  return (
+    <main className="container page seasonal-page">
+      <h1 className="seasonal-heading">{seasonalCollection.title}</h1>
+      {picks.length ? (
+        <ProductGrid products={picks} />
+      ) : (
+        <EmptyState title="No seasonal picks available" />
       )}
     </main>
   );
