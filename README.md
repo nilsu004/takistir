@@ -6,14 +6,14 @@ We're using React and Vite for the frontend, Node.js with Express for the backen
 
 ## Team
 
-| Member | Responsibility                  |
-| ------ | ------------------------------- |
-| Doğa   | Frontend                        |
-| Nilsu  | Frontend                        | 
-| Ceylin | Database and Scrum Master       |
-| Mahmut | Database                        |
-| Gence  | Backend                         |
-| Ezgi   | Backend                         |
+| Member | Responsibility            |
+| ------ | ------------------------- |
+| Doğa   | Frontend                  |
+| Nilsu  | Frontend                  |
+| Ceylin | Database and Scrum Master |
+| Mahmut | Database                  |
+| Gence  | Backend                   |
+| Ezgi   | Backend                   |
 
 ## Run locally
 
