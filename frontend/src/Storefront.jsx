@@ -3,7 +3,7 @@ import {
   Button,
   EmptyState,
   Notice,
-  ProductArt,
+  ProductGallery,
   ProductGrid,
   Quantity,
 } from './components.jsx';
@@ -275,7 +275,7 @@ export function Product({ id }) {
         / {product.name}
       </p>
       <div className="product-detail">
-        <ProductArt product={product} detail />
+        <ProductGallery key={product.id} product={product} />
         <div className="product-information">
           <p className="eyebrow">{product.collection}</p>
           <h1>{product.name}</h1>

@@ -1,6 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { createApp } from '../src/app.js';
 import { freshDb, stopServer } from './postgres.js';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -64,6 +65,110 @@ async function fixture(t) {
   const manager = await login('manager@takistir.local', 'ManagerDemo!24');
   return { db, manager, login, guest: client() };
 }
+
+test('bracelet galleries expose the second photo on fresh and upgraded catalogues', async (t) => {
+  const { db, guest } = await fixture(t);
+  const mainPhoto = 'natural-stone-gold-bracelet.jpg';
+  const secondPhoto = 'natural-stone-gold-bracelet-on-model.jpg';
+  const detail = await guest('/products/TK-021');
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.image, mainPhoto);
+  assert.equal(detail.body.detailImage, secondPhoto);
+
+  await db.query(
+    "UPDATE products SET detail_image = NULL WHERE code IN ('TK-021', 'TK-023')",
+  );
+  await db.query(
+    "UPDATE products SET detail_image = 'custom-view.jpg' WHERE code = 'TK-022'",
+  );
+  await db.query(
+    "UPDATE products SET image = 'custom-main.jpg' WHERE code = 'TK-023'",
+  );
+  await db.query(
+    readFileSync(
+      new URL(
+        '../db/migrations/016_add_product_gallery_photos.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  );
+
+  const { body } = await guest('/state');
+  const bracelets = body.state.products.filter(
+    (p) => p.category === 'Bracelets',
+  );
+  assert.deepEqual(
+    bracelets.map(({ id, image, detailImage }) => [id, image, detailImage]),
+    [
+      ['TK-021', mainPhoto, secondPhoto],
+      ['TK-022', 'silver-chain-bracelet.jpg', 'custom-view.jpg'],
+      ['TK-023', 'custom-main.jpg', undefined],
+    ],
+  );
+});
+
+test('all five demo necklaces expose a matching second photo in the catalogue', async (t) => {
+  const { guest } = await fixture(t);
+  const { status, body } = await guest('/products?category=Necklaces');
+  assert.equal(status, 200);
+  assert.deepEqual(
+    body.data.map(({ id, image, detailImage }) => [id, image, detailImage]),
+    [
+      ['TK-001', 'luna-pearl-necklace.jpg', 'luna-pearl-necklace-on-model.jpg'],
+      [
+        'TK-009',
+        'initial-letter-necklace.jpg',
+        'initial-letter-necklace-on-model.jpg',
+      ],
+      ['TK-010', 'evil-eye-pendant.jpg', 'evil-eye-pendant-on-model.jpg'],
+      [
+        'TK-011',
+        'layered-chain-necklace.jpg',
+        'layered-chain-necklace-on-model.jpg',
+      ],
+      [
+        'TK-012',
+        'moon-and-star-choker.jpg',
+        'moon-and-star-choker-on-model.jpg',
+      ],
+    ],
+  );
+});
+
+test('all five demo watches expose the on-model photo in the catalogue', async (t) => {
+  const { guest } = await fixture(t);
+  const { status, body } = await guest('/products?category=Watches');
+  assert.equal(status, 200);
+  assert.deepEqual(
+    body.data.map(({ id, detailImage }) => [id, detailImage]),
+    [
+      ['TK-016', 'classic-leather-watch-on-model.jpg'],
+      ['TK-017', 'steel-chronograph-watch-on-model.jpg'],
+      ['TK-018', 'minimalist-mesh-watch-on-model.jpg'],
+      ['TK-019', 'digital-sport-watch-on-model.jpg'],
+      ['TK-020', 'rose-gold-womens-watch-on-model.jpg'],
+    ],
+  );
+});
+
+test('demo earrings and rings expose their on-model photos in the catalogue', async (t) => {
+  const { guest } = await fixture(t);
+  for (const [category, ids] of [
+    ['Earrings', ['TK-002', 'TK-004', 'TK-013', 'TK-014', 'TK-015']],
+    ['Rings', ['TK-003', 'TK-005', 'TK-006', 'TK-007', 'TK-008']],
+  ]) {
+    const { status, body } = await guest(`/products?category=${category}`);
+    assert.equal(status, 200);
+    assert.deepEqual(
+      body.data.map(({ id }) => id),
+      ids,
+    );
+    for (const { image, detailImage } of body.data) {
+      assert.equal(detailImage, image.replace(/\.jpg$/, '-on-model.jpg'));
+    }
+  }
+});
 
 test('Product Managers can publish an ordered seasonal selection that guests see', async (t) => {
   const { db, manager, guest, login } = await fixture(t);

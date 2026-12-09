@@ -125,6 +125,69 @@ export function ProductArt({ product, detail = false }) {
   );
 }
 
+export function ProductGallery({ product }) {
+  const track = useRef(null);
+  const [active, setActive] = useState(0);
+
+  if (!product.detailImage || product.detailImage === product.image) {
+    return <ProductArt product={product} detail />;
+  }
+
+  function showPhoto(index) {
+    if (index < 0 || index > 1) return;
+    track.current.scrollTo({ left: index * track.current.clientWidth });
+  }
+
+  return (
+    <section className="product-gallery" aria-label="Product photos">
+      <div
+        ref={track}
+        className="product-gallery-track product-art"
+        role="group"
+        aria-label="Swipe or use the arrow keys to browse product photos"
+        tabIndex={0}
+        onScroll={(event) => {
+          const { scrollLeft, clientWidth } = event.currentTarget;
+          setActive(scrollLeft >= clientWidth / 2 ? 1 : 0);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+          event.preventDefault();
+          showPhoto(event.key === 'ArrowRight' ? 1 : 0);
+        }}
+      >
+        <img src={`/assets/${product.image}`} alt={product.name} />
+        <img
+          src={`/assets/${product.detailImage}`}
+          alt={`${product.name} shown in use`}
+          loading="lazy"
+        />
+      </div>
+      <div className="product-gallery-controls">
+        <button
+          type="button"
+          aria-label="Previous photo"
+          aria-disabled={active === 0}
+          onClick={() => showPhoto(active - 1)}
+        >
+          ‹
+        </button>
+        <span role="status" aria-label={`Photo ${active + 1} of 2`}>
+          {active + 1} / 2
+        </span>
+        <button
+          type="button"
+          aria-label="Next photo"
+          aria-disabled={active === 1}
+          onClick={() => showPhoto(active + 1)}
+        >
+          ›
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export function ProductCard({ product }) {
   const { wishlist, toggleWishlist } = useStore();
   const saved = wishlist.includes(product.id);
