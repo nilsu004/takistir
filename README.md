@@ -8,8 +8,8 @@ We're using React and Vite for the frontend, Node.js with Express for the backen
 
 | Member | Responsibility                  |
 | ------ | ------------------------------- |
-| Doğa   | Frontend; later backend support |
-| Nilsu  | Frontend; later backend support |
+| Doğa   | Frontend                        |
+| Nilsu  | Frontend                        | 
 | Ceylin | Database and Scrum Master       |
 | Mahmut | Database                        |
 | Gence  | Backend                         |
