@@ -715,6 +715,52 @@ hr {
 .product-art-detail:has(img[src$='.jpg']) {
   min-height: 0;
 }
+.product-gallery {
+  min-width: 0;
+}
+.product-gallery-track {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+.product-gallery-track img {
+  flex: 0 0 100%;
+  width: 100%;
+  aspect-ratio: 1000 / 872;
+  object-fit: contain;
+  scroll-snap-align: start;
+}
+.product-gallery-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+  color: var(--wine);
+  font-size: 13px;
+}
+.product-gallery-controls button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--wine);
+  font-size: 22px;
+  line-height: 1;
+}
+.product-gallery-controls button[aria-disabled='true'] {
+  opacity: 0.42;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-gallery-track {
+    scroll-behavior: auto;
+  }
+}
 .product-information {
   display: flex;
   flex-direction: column;

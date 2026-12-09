@@ -14,6 +14,7 @@ export const products = [
     material: 'Gold plated / natural pearl',
     description: 'Natural pearls and gold-plated details.',
     image: 'luna-pearl-necklace.jpg',
+    detailImage: 'luna-pearl-necklace-on-model.jpg',
   },
   {
     id: 'TK-002',
@@ -30,6 +31,7 @@ export const products = [
     material: 'Gold plated / freshwater pearl',
     description: 'Gold-plated hoops with a natural pearl detail.',
     image: 'aurea-hoop-earrings.jpg',
+    detailImage: 'aurea-hoop-earrings-on-model.jpg',
   },
   {
     id: 'TK-003',
@@ -46,6 +48,7 @@ export const products = [
     material: 'Gold plated / polished stone',
     description: 'A slim gold-plated ring with a polished stone.',
     image: 'sol-gold-ring.jpg',
+    detailImage: 'sol-gold-ring-on-model.jpg',
   },
   {
     id: 'TK-004',
@@ -62,6 +65,7 @@ export const products = [
     material: 'Gold plated / natural pearl',
     description: 'Pearl details for everyday wear.',
     image: 'pearl-drop-earrings.jpg',
+    detailImage: 'pearl-drop-earrings-on-model.jpg',
   },
   {
     id: 'TK-005',
@@ -79,6 +83,7 @@ export const products = [
     description:
       'Gold-plated brass signet ring with a flat oval face; unisex design.',
     image: 'gold-plated-signet-ring.jpg',
+    detailImage: 'gold-plated-signet-ring-on-model.jpg',
     warranty: '1 year',
     distributor: 'Ege Takı Dağıtım A.Ş.',
   },
@@ -98,6 +103,7 @@ export const products = [
     description:
       'Sterling silver ring with a green zirconia stone in a vintage setting.',
     image: 'emerald-stone-ring.jpg',
+    detailImage: 'emerald-stone-ring-on-model.jpg',
     warranty: '1 year',
     distributor: 'Boğaziçi Gümüş Ltd.',
   },
@@ -117,6 +123,7 @@ export const products = [
     description:
       'Twisted rope pattern in 925 silver; adjustable open-ended size.',
     image: 'twisted-rope-ring.jpg',
+    detailImage: 'twisted-rope-ring-on-model.jpg',
     warranty: '6 months',
     distributor: 'Boğaziçi Gümüş Ltd.',
   },
@@ -136,6 +143,7 @@ export const products = [
     description:
       'Matte black stainless steel ring, scratch resistant and water safe.',
     image: 'black-steel-ring.jpg',
+    detailImage: 'black-steel-ring-on-model.jpg',
     warranty: 'No warranty',
     distributor: 'Marmara Aksesuar Tic.',
   },
@@ -155,6 +163,7 @@ export const products = [
     description:
       'Gold-plated chain with a personalised initial letter pendant.',
     image: 'initial-letter-necklace.jpg',
+    detailImage: 'initial-letter-necklace-on-model.jpg',
     warranty: '6 months',
     distributor: 'Ege Takı Dağıtım A.Ş.',
   },
@@ -173,6 +182,7 @@ export const products = [
     material: '925 sterling silver / enamel',
     description: 'Blue enamel evil eye charm on a minimalist silver chain.',
     image: 'evil-eye-pendant.jpg',
+    detailImage: 'evil-eye-pendant-on-model.jpg',
     warranty: '6 months',
     distributor: 'Boğaziçi Gümüş Ltd.',
   },
@@ -192,6 +202,7 @@ export const products = [
     description:
       'Three gold-plated chains of different lengths worn as one layered piece.',
     image: 'layered-chain-necklace.jpg',
+    detailImage: 'layered-chain-necklace-on-model.jpg',
     warranty: '1 year',
     distributor: 'Marmara Aksesuar Tic.',
   },
@@ -210,6 +221,7 @@ export const products = [
     material: '925 sterling silver',
     description: 'Short silver choker with small moon and star charms.',
     image: 'moon-and-star-choker.jpg',
+    detailImage: 'moon-and-star-choker-on-model.jpg',
     warranty: '6 months',
     distributor: 'Boğaziçi Gümüş Ltd.',
   },
@@ -228,6 +240,7 @@ export const products = [
     material: 'Gold-plated hooks / textile tassel',
     description: 'Long burgundy tassel drop earrings with gold-plated hooks.',
     image: 'statement-tassel-earrings.jpg',
+    detailImage: 'statement-tassel-earrings-on-model.jpg',
     warranty: 'No warranty',
     distributor: 'Marmara Aksesuar Tic.',
   },
@@ -247,6 +260,7 @@ export const products = [
     description:
       'Gold-plated triangle drop earrings with a modern geometric design.',
     image: 'geometric-drop-earrings.jpg',
+    detailImage: 'geometric-drop-earrings-on-model.jpg',
     warranty: '6 months',
     distributor: 'Marmara Aksesuar Tic.',
   },
@@ -265,6 +279,7 @@ export const products = [
     material: '925 sterling silver / crystal',
     description: 'No-piercing silver ear cuff lined with small crystals.',
     image: 'crystal-ear-cuff.jpg',
+    detailImage: 'crystal-ear-cuff-on-model.jpg',
     warranty: '6 months',
     distributor: 'Boğaziçi Gümüş Ltd.',
   },
@@ -284,6 +299,7 @@ export const products = [
     description:
       'Analog quartz watch with a brown genuine leather strap and 40 mm case.',
     image: 'classic-leather-watch.jpg',
+    detailImage: 'classic-leather-watch-on-model.jpg',
     warranty: '2 years',
     distributor: 'Anadolu Saat Dağıtım Ltd.',
   },
@@ -303,6 +319,7 @@ export const products = [
     description:
       'Stainless steel chronograph with date display; water resistant to 100 m.',
     image: 'steel-chronograph-watch.jpg',
+    detailImage: 'steel-chronograph-watch-on-model.jpg',
     warranty: '2 years',
     distributor: 'Anadolu Saat Dağıtım Ltd.',
   },
@@ -321,6 +338,7 @@ export const products = [
     material: 'Stainless steel mesh strap',
     description: 'Slim watch with a silver mesh strap and a clean white dial.',
     image: 'minimalist-mesh-watch.jpg',
+    detailImage: 'minimalist-mesh-watch-on-model.jpg',
     warranty: '2 years',
     distributor: 'Anadolu Saat Dağıtım Ltd.',
   },
@@ -340,6 +358,7 @@ export const products = [
     description:
       'Digital sport watch with stopwatch, alarm and backlight; silicone strap.',
     image: 'digital-sport-watch.jpg',
+    detailImage: 'digital-sport-watch-on-model.jpg',
     warranty: '1 year',
     distributor: 'Anadolu Saat Dağıtım Ltd.',
   },
@@ -359,6 +378,7 @@ export const products = [
     description:
       'Rose gold-tone watch with a small round dial and bracelet strap.',
     image: 'rose-gold-womens-watch.jpg',
+    detailImage: 'rose-gold-womens-watch-on-model.jpg',
     warranty: '2 years',
     distributor: 'Anadolu Saat Dağıtım Ltd.',
   },
@@ -379,6 +399,7 @@ export const products = [
     description:
       'Gold-plated bracelet with small natural stone beads; adjustable clasp.',
     image: 'natural-stone-gold-bracelet.jpg',
+    detailImage: 'natural-stone-gold-bracelet-on-model.jpg',
     warranty: '1 year',
     distributor: 'Ege Takı Dağıtım A.Ş.',
   },
@@ -397,6 +418,7 @@ export const products = [
     material: '925 sterling silver',
     description: 'Fine 925 silver link chain bracelet for everyday wear.',
     image: 'silver-chain-bracelet.jpg',
+    detailImage: 'silver-chain-bracelet-on-model.jpg',
     warranty: '6 months',
     distributor: 'Boğaziçi Gümüş Ltd.',
   },
@@ -415,6 +437,7 @@ export const products = [
     material: 'Gold-plated stainless steel',
     description: 'Slim polished gold-plated bangle with a hinged opening.',
     image: 'gold-bangle-bracelet.jpg',
+    detailImage: 'gold-bangle-bracelet-on-model.jpg',
     warranty: '1 year',
     distributor: 'Marmara Aksesuar Tic.',
   },
