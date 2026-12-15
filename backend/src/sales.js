@@ -82,17 +82,17 @@ export async function applyDiscount(c, user, body) {
       [p.id, body.percent, price],
     );
     if (body.percent > 0 && price < p.price) {
-      const saved = await c.query(
-        'SELECT customer_id FROM wishlist_items WHERE product_id=$1',
-        [p.id],
-      );
-      for (const row of saved.rows)
-        await notify(
-          c,
-          row.customer_id,
+      await c.query(
+        `INSERT INTO demo_notifications(id, customer_id, event_key, message)
+         SELECT gen_random_uuid(), customer_id, $2, $3
+         FROM wishlist_items WHERE product_id=$1
+         ON CONFLICT (customer_id,event_key) DO NOTHING`,
+        [
+          p.id,
           `discount:${key}:${p.code}`,
           `${p.name} is now ${price.toFixed(2)} TRY (${body.percent}% off ${p.list_price.toFixed(2)} TRY).`,
-        );
+        ],
+      );
     }
   }
 }
