@@ -223,10 +223,10 @@ export function dateRange(query) {
 export async function salesWorkspace(c, query) {
   const [from, to] = dateRange(query);
   const { rows: invoices } = await c.query(
-    `SELECT o.id, o.order_date AS date, o.status, u.name AS customer,
-    sum(i.unit_price*i.quantity) AS total
-    FROM orders o JOIN users u ON u.id=o.customer_id JOIN order_items i ON i.order_id=o.id
-    WHERE o.order_date BETWEEN $1 AND $2 GROUP BY o.id,u.name ORDER BY o.order_date DESC,o.seq DESC`,
+    `SELECT o.id, v.order_date AS date, o.status, v.customer_name AS customer,
+            v.number AS "invoiceNumber", v.total
+     FROM invoices v JOIN orders o ON o.id=v.order_id
+     WHERE v.order_date BETWEEN $1 AND $2 ORDER BY v.order_date DESC,o.seq DESC`,
     [from, to],
   );
   const { rows: days } = await c.query(
