@@ -324,6 +324,45 @@ test('wishlist ownership persists across sessions and cannot be written by guest
   await otherSession('/wishlist/items/TK-002', 'DELETE');
   assert.deepEqual((await customer('/state')).body.state.wishlist, []);
 });
+test('a bulk discount notifies each customer once per saved product across concurrent retries', async (t) => {
+  const { sales, customer, client, pricing } = await fixture(t);
+  const other = client();
+  await other('/auth/register', 'POST', {
+    name: 'Second customer',
+    email: 'second@example.com',
+    password: 'Password!24',
+  });
+  await pricing(80, null, 'TK-001');
+  await pricing(40, null, 'TK-002');
+  await customer('/wishlist/items/TK-001', 'PUT');
+  await customer('/wishlist/items/TK-002', 'PUT');
+  await other('/wishlist/items/TK-002', 'PUT');
+  const campaign = {
+    ids: ['TK-001', 'TK-002'],
+    percent: 25,
+    key: randomUUID(),
+  };
+  const responses = await Promise.all([
+    sales('/sales/discounts', 'POST', campaign),
+    sales('/sales/discounts', 'POST', {
+      ...campaign,
+      ids: ['TK-002', 'TK-001'],
+    }),
+  ]);
+  assert.deepEqual(
+    responses.map((r) => r.status),
+    [200, 200],
+  );
+  const messages = async (c) =>
+    (await c('/state')).body.state.notifications.map((n) => n.message);
+  const first = await messages(customer);
+  assert.equal(first.length, 2);
+  assert(first.some((message) => message.includes('60.00 TRY')));
+  const second = await messages(other);
+  assert.equal(second.length, 1);
+  assert.match(second[0], /30\.00 TRY/);
+  assert(first.includes(second[0]));
+});
 test('invalid bulk discounts roll back all selected product updates and notifications', async (t) => {
   const { db, sales, pricing } = await fixture(t);
   await pricing(100);
