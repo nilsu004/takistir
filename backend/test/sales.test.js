@@ -508,6 +508,24 @@ test('rejection records a reason without refunding/restocking; resubmitting it s
     409,
   );
 });
+test('the sales invoice list matches the issued document after customer and catalog changes', async (t) => {
+  const { db, sales, pricing, buy } = await fixture(t);
+  await pricing(120, 30);
+  const id = await buy(2);
+  const { body: invoice } = await sales(`/orders/${id}/invoice`);
+  await db.query(
+    'UPDATE users SET name=$1 WHERE id=(SELECT customer_id FROM orders WHERE id=$2)',
+    ['New display name', id],
+  );
+  await pricing(50, 40);
+  const { body: report } = await sales(range(invoice.date));
+  const row = report.invoices.find((i) => i.id === id);
+  assert.equal(row.customer, invoice.customerName);
+  assert.equal(row.invoiceNumber, invoice.invoiceNumber);
+  assert.equal(row.total, invoice.total);
+  assert.equal(report.totals.profit, 180);
+  assert.equal(report.series.find((d) => d.date === invoice.date).profit, 180);
+});
 test('reports book sales on sale date and refunds plus cost reversals on approval date', async (t) => {
   const { db, sales, pricing, buy, returnFor } = await fixture(t);
   await pricing(100, 30);
