@@ -24,17 +24,21 @@ const discounted = (price, percent) =>
     ? null
     : Math.round((Math.round(price * 100) * (100 - percent)) / 100) / 100;
 export async function setPricing(c, code, body) {
+  // Requirement 11 gives the unit cost to the Product Manager (entered with
+  // the product); the Sales Manager sets prices and discounts only.
+  if (body.cost !== undefined)
+    fail(403, 'Product cost is set by the Product Manager.');
   const price = amount(body.price, 'Sale price');
-  const cost = body.cost === null ? null : amount(body.cost, 'Cost');
   const result = await c.query(
     'SELECT discount_percent FROM products WHERE code=$1 AND NOT archived FOR UPDATE',
     [code],
   );
   if (!result.rowCount) fail(404, 'Product not found.');
-  await c.query(
-    'UPDATE products SET list_price=$2, price=$3, cost=$4 WHERE code=$1',
-    [code, price, discounted(price, result.rows[0].discount_percent), cost],
-  );
+  await c.query('UPDATE products SET list_price=$2, price=$3 WHERE code=$1', [
+    code,
+    price,
+    discounted(price, result.rows[0].discount_percent),
+  ]);
 }
 export async function applyDiscount(c, user, body) {
   const key = text(body.key, 'Discount operation key', 100);

@@ -167,8 +167,8 @@ function Pricing({ act }) {
         <div>
           <h2>Pricing & discounts</h2>
           <p className="muted">
-            A blank cost uses 50% of the paid sale price at checkout. A cost of
-            0 stays zero.
+            Unit costs are entered by the Product Manager. A blank cost uses 50%
+            of the paid sale price at checkout; a cost of 0 stays zero.
           </p>
         </div>
       </div>
@@ -225,10 +225,7 @@ function Pricing({ act }) {
                 const f = new FormData(e.currentTarget);
                 await act(
                   `/sales/products/${p.id}/pricing`,
-                  {
-                    price: Number(f.get('price')),
-                    cost: f.get('cost') === '' ? null : Number(f.get('cost')),
-                  },
+                  { price: Number(f.get('price')) },
                   'Pricing saved.',
                   'PATCH',
                 );
@@ -244,16 +241,12 @@ function Pricing({ act }) {
                 required
                 defaultValue={p.listPrice ?? ''}
               />
-              <Field
-                label={`Unit cost · ${p.id}`}
-                name="cost"
-                type="number"
-                min="0"
-                max="999999999"
-                step="0.01"
-                defaultValue={p.cost ?? ''}
-                placeholder="50% of paid price"
-              />
+              <p className="muted">
+                Unit cost (set by the Product Manager):{' '}
+                {p.cost === null || p.cost === undefined
+                  ? 'not set, 50% of the paid price'
+                  : money(p.cost)}
+              </p>
               <Button type="submit" secondary>
                 Save pricing
               </Button>

@@ -4,7 +4,7 @@ Route: `#/sales-manager`. From My account → Local test accounts choose **Use S
 
 ## Implemented flows
 
-- Set/update pre-discount sale prices and optional unit costs; explicit zero cost is valid. Select priced products, preview a whole percentage discount and apply it together. Percentages replace rather than compound. Zero removes the discount; 100% is a free product. Catalog and detail pages show original and discounted prices.
+- Set/update pre-discount sale prices. Unit costs are entered by the Product Manager (requirement 11) and shown here read-only for profit/loss. Select priced products, preview a whole percentage discount and apply it together. Percentages replace rather than compound. Zero removes the discount; 100% is a free product. Catalog and detail pages show original and discounted prices.
 - Signed-in customer wishlists persist in PostgreSQL. A campaign creates private in-app demo notifications for saved products whose discounted price decreases. Customers read them at `#/notifications`. Guest favourites remain browser-local and do not receive account notifications; they are not automatically transferred when signing in. This avoids attributing another browser user's favourites to an account.
 - Invoice list filters purchase dates inclusively. The document retains original paid line prices, quantities and delivery address and identifies the customer rather than the viewing manager. Print / Save PDF opens the browser print dialog; select Save as PDF. Cancelled documents remain labelled in the list and contribute no revenue. Documents are demos, not tax invoices. Email delivery is separate.
 - Reports display gross sales, approved refunds, net revenue, sale-time costs, returned cost reversals, net cost and profit/loss; a chart and accessible daily table use the same server data. Order dates book sales; approval dates book refunds. Dates use UTC, matching existing order dates. A refund for an older purchase can therefore produce negative revenue in a later period. Pending/rejected returns have no effect.
@@ -20,13 +20,13 @@ Net revenue = gross sales − approved refunds. Net cost = sale-time costs − r
 
 Refunds use the returned quantities and the original line snapshots, not the current catalogue or an amount supplied by the browser. The return row is locked; the refund ledger has a unique return key. Receipt/approval retries are harmless. Two concurrent approvals cannot double-refund, restock or notify. Campaign keys serialize retries; reusing a key for a different selection/percentage is rejected. A later campaign with the same effective price creates no extra notification.
 
-Product costs and financial reports are Sales Manager-only. Existing Product Manager permissions are preserved. Customers see only their own wishlist, notifications and orders. All role and receipt gates are checked server-side, including direct API requests.
+Financial reports are Sales Manager-only. Product costs are entered by the Product Manager when adding or editing a product (requirement 11); only the Product Manager and Sales Manager can see them. Existing Product Manager permissions are preserved. Customers see only their own wishlist, notifications and orders. All role and receipt gates are checked server-side, including direct API requests.
 
 ## Endpoints
 
 | Method       | Endpoint                                             | Purpose                                               |
 | ------------ | ---------------------------------------------------- | ----------------------------------------------------- |
-| PATCH        | `/api/sales/products/:id/pricing`                    | `{ price, cost }`; cost can be null                   |
+| PATCH        | `/api/sales/products/:id/pricing`                    | `{ price }`; sending `cost` returns 403               |
 | POST         | `/api/sales/discounts`                               | `{ ids, percent, key }`; 1–100 unique priced products |
 | GET          | `/api/sales/workspace?from=YYYY-MM-DD&to=YYYY-MM-DD` | Invoice list, daily reports/totals and return queue   |
 | POST         | `/api/sales/returns/:id/receive`                     | `{ confirmed: true }`; physical store receipt         |

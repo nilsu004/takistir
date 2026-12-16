@@ -97,6 +97,8 @@ two fractional digits are rounded by PostgreSQL to the column scale.
 
 ## Cost, stock and search behavior
 
+- The Product Manager may enter `cost` when adding or editing a product
+  (requirement 11); the Sales Manager cannot change it.
 - Keep unknown `cost` as NULL. Reports use 50% of the relevant sale price when
   cost is missing. An explicit zero must remain zero. Do not populate `cost` with
   a fixed half-price default, which could become stale when prices change.

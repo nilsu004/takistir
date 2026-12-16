@@ -26,6 +26,7 @@ const blankProduct = {
   distributor: '',
   material: '',
   image: 'necklace-card.svg',
+  cost: null,
 };
 
 export default function ProductManager() {
@@ -378,14 +379,19 @@ function ProductForm({ product, onClose }) {
       <h2>{product ? 'Edit product' : 'A new addition'}</h2>
       <p className="muted">
         All marked fields are required. New products await Sales Manager pricing
-        before purchase.
+        before purchase. Leave the unit cost blank to use 50% of the sale price
+        in profit/loss reports.
       </p>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           const values = Object.fromEntries(new FormData(e.currentTarget));
           const result = await saveProduct(
-            { ...values, stock: Number(values.stock) },
+            {
+              ...values,
+              stock: Number(values.stock),
+              cost: values.cost === '' ? null : Number(values.cost),
+            },
             product?.id,
           );
           setError(result);
@@ -433,6 +439,16 @@ function ProductForm({ product, onClose }) {
             max="1000000"
             step="1"
             required
+          />
+          <Field
+            label="Unit cost (optional)"
+            name="cost"
+            type="number"
+            defaultValue={draft.cost ?? ''}
+            min="0"
+            max="999999999"
+            step="0.01"
+            placeholder="50% of the sale price"
           />
           <label className="field">
             Product image *

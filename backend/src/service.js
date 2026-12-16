@@ -307,7 +307,10 @@ export async function view(c, user) {
         row.published_rating_total;
       return {
         ...product,
-        ...(isSales ? { cost: row.cost, listPrice: row.list_price } : {}),
+        // The Product Manager enters costs; the Sales Manager needs them for
+        // profit/loss. Customers never see them.
+        ...(isSales || isManager ? { cost: row.cost } : {}),
+        ...(isSales ? { listPrice: row.list_price } : {}),
         publishedRating: {
           count,
           rating: count ? (sum / count).toFixed(1) : 'No ratings yet',
@@ -391,6 +394,11 @@ export async function saveProduct(c, body, editingId) {
       typeof body[key] === 'string' ? body[key].trim() : body[key],
     ]),
   );
+  // Requirement 11: the Product Manager enters the unit cost when adding a
+  // product (optional; blank uses 50% of the paid price). An edit without a
+  // cost field keeps the stored cost.
+  const costGiven = body.cost !== undefined;
+  draft.cost = body.cost === '' || body.cost === undefined ? null : body.cost;
   if ('price' in body || 'discount' in body || 'role' in body)
     fail(403, 'Pricing and discounts are outside Product Manager permissions.');
   // Shared validation (also used by the manager UI) needs the existing IDs,
@@ -420,7 +428,8 @@ export async function saveProduct(c, body, editingId) {
          description=$6, warranty_status=$7, distributor=$8, material=$9,
          stock_quantity=$10,
          detail_image = CASE WHEN image = $11 THEN detail_image ELSE NULL END,
-         image=$11
+         image=$11,
+         cost = CASE WHEN $12 THEN $13::numeric ELSE cost END
        WHERE code = $1 AND NOT archived RETURNING id`,
       [
         editingId,
@@ -434,6 +443,8 @@ export async function saveProduct(c, body, editingId) {
         draft.material,
         draft.stock,
         draft.image,
+        costGiven,
+        draft.cost,
       ],
     );
     if (!rows.length) fail(404, 'Product not found.');
@@ -441,8 +452,8 @@ export async function saveProduct(c, body, editingId) {
     await c.query(
       `INSERT INTO products (code, name, category_id, model, serial_number,
          description, warranty_status, distributor, material, stock_quantity,
-         image, price)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULL)`,
+         image, price, cost)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NULL,$12)`,
       [
         draft.id,
         draft.name,
@@ -455,6 +466,7 @@ export async function saveProduct(c, body, editingId) {
         draft.material,
         draft.stock,
         draft.image,
+        draft.cost,
       ],
     );
 }
