@@ -6,6 +6,7 @@ import { seedDemoData } from './seed.js';
 import { startLocalPostgres } from './local-postgres.js';
 import { mailerFromEnv } from './mailer.js';
 import { startInvoiceEmailWorker } from './invoice-email.js';
+import { startRefundEmailWorker } from './refund-email.js';
 
 const port = Number(process.env.PORT ?? 3001);
 const host = process.env.HOST ?? '127.0.0.1';
@@ -58,8 +59,14 @@ const mailer = mailerFromEnv(process.env, {
 console.log(`Invoice emails: ${mailer.describe}`);
 const invoiceEmails = startInvoiceEmailWorker(db, mailer);
 invoiceEmails.kick();
+// SCRUM-94: refund approval emails use the same mail settings.
+const refundEmails = startRefundEmailWorker(db, mailer);
+refundEmails.kick();
 
-const server = createApp({ db, invoiceEmails }).listen(port, host);
+const server = createApp({ db, invoiceEmails, refundEmails }).listen(
+  port,
+  host,
+);
 
 server.on('listening', () => {
   console.log(`Takistir API listening at http://${host}:${port}`);

@@ -81,6 +81,8 @@ const pgErrors = {
 
 export function createApp({
   db,
+  // SCRUM-94: refund approval emails, started by index.js like invoiceEmails.
+  refundEmails = null,
   allowedOrigins = [
     'http://127.0.0.1:5173',
     'http://localhost:5173',
@@ -106,6 +108,15 @@ export function createApp({
     if (invoiceEmails)
       res.on('finish', () => {
         if (res.statusCode === 200) invoiceEmails.kick();
+      });
+    next();
+  });
+  // SCRUM-94: after a refund approval has committed, send its email. The sales
+  // manager does not wait for it and a mail failure cannot undo the refund.
+  app.post('/api/sales/returns/:id/approve', (_req, res, next) => {
+    if (refundEmails)
+      res.on('finish', () => {
+        if (res.statusCode === 200) refundEmails.kick();
       });
     next();
   });

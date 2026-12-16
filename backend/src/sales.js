@@ -192,6 +192,9 @@ export async function resolveReturn(c, user, id, action, body) {
     'INSERT INTO refunds(return_id,amount,returned_cost,actor_id) VALUES ($1,$2,$3,$4)',
     [id, paid, cost, user.id],
   );
+  // SCRUM-94: queue the approval email in the same transaction, so every
+  // committed refund gets exactly one email (sent by refund-email.js).
+  await c.query('INSERT INTO refund_emails(return_id) VALUES ($1)', [id]);
   for (const i of rows)
     await c.query(
       'UPDATE products SET stock_quantity=stock_quantity+$2 WHERE id=$1',
