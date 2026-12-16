@@ -1,0 +1,188 @@
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { createApp } from '../src/app.js';
+import {
+  claimConversation,
+  closeConversation,
+} from '../src/support-storage.js';
+import { anotherUser, buyer, salesperson } from './order-fixtures.js';
+import { freshDb, stopServer } from './postgres.js';
+
+after(stopServer);
+
+const path = '/api/support/conversations';
+const agent = { id: 'SA-001', role: 'support-agent' };
+
+async function fixture(t) {
+  const { db } = await freshDb(t);
+  const server = createApp({ db }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    const closed = new Promise((resolve) => server.close(resolve));
+    server.closeAllConnections();
+    return closed;
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  async function client(user) {
+    let cookie = '';
+    if (user) {
+      const token = randomBytes(32).toString('hex');
+      const hash = createHash('sha256').update(token).digest('hex');
+      await db.query(
+        "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES ($1,$2,now()+interval '1 hour')",
+        [hash, user.id],
+      );
+      cookie = `takistir_session=${token}`;
+    }
+    return async (route, { method = 'GET', body, headers = {} } = {}) => {
+      const response = await fetch(base + route, {
+        method,
+        headers: {
+          'X-Takistir-Request': '1',
+          ...(body && { 'Content-Type': 'application/json' }),
+          ...(cookie && { Cookie: cookie }),
+          ...headers,
+        },
+        body: body && JSON.stringify(body),
+        signal: AbortSignal.timeout(8_000),
+      });
+      const issued = response.headers.get('set-cookie');
+      if (issued) cookie = issued.split(';')[0];
+      return response;
+    };
+  }
+  return { db, client };
+}
+
+async function start(client) {
+  const response = await client(path, { method: 'POST' });
+  assert.equal(response.status, 201);
+  return (await response.json()).id;
+}
+
+const send = (client, id, key, body) =>
+  client(`${path}/${id}/messages`, { method: 'POST', body: { key, body } });
+
+async function* messages(response) {
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^text\/event-stream/);
+  let pending = '';
+  for await (const chunk of response.body.pipeThrough(
+    new TextDecoderStream(),
+  )) {
+    pending += chunk;
+    const frames = pending.split('\n\n');
+    pending = frames.pop();
+    for (const frame of frames) {
+      const data = frame.split('\n').find((line) => line.startsWith('data: '));
+      if (data) {
+        const message = JSON.parse(data.slice(6));
+        assert.ok(frame.startsWith(`id: ${message.id}\n`));
+        yield message;
+      }
+    }
+  }
+}
+
+test('customer and assigned agent receive committed messages live and replay only missed messages on reconnect', async (t) => {
+  const { db, client } = await fixture(t);
+  const customer = await client(buyer);
+  const assigned = await client(agent);
+  const id = await start(customer);
+  await db.tx((c) => claimConversation(c, agent, id));
+  const events = `${path}/${id}/events`;
+  const customerStream = messages(await customer(events));
+  const agentStream = messages(await assigned(events));
+  try {
+    const first = await send(customer, id, '1', 'Yardım eder misiniz?');
+    assert.equal(first.status, 201);
+    const sent = await first.json();
+    assert.equal(sent.senderKind, 'customer');
+    assert.deepEqual((await agentStream.next()).value, sent);
+    assert.deepEqual((await customerStream.next()).value, sent);
+    await customerStream.return();
+
+    const reply = await send(assigned, id, '1', 'Elbette.');
+    assert.equal(reply.status, 201);
+    const expected = await reply.json();
+    assert.equal(expected.senderKind, 'agent');
+    const resumed = messages(
+      await customer(`${events}?after=0`, {
+        headers: { 'Last-Event-ID': sent.id },
+      }),
+    );
+    try {
+      assert.deepEqual((await resumed.next()).value, expected);
+    } finally {
+      await resumed.return();
+    }
+  } finally {
+    await agentStream.return();
+    await customerStream.return();
+  }
+});
+
+test('guest history, sending and streaming are isolated to the guest and assigned agent', async (t) => {
+  const { db, client } = await fixture(t);
+  const guest = await client();
+  const outsider = await client();
+  const customer = await client(buyer);
+  const staff = await client(salesperson);
+  const assigned = await client(agent);
+  const otherAgent = await client(
+    await anotherUser(db, 'OTHER-SUPPORT', 'support-agent'),
+  );
+  const id = await start(guest);
+  await start(outsider);
+  assert.equal((await assigned(`${path}/${id}/events`)).status, 404);
+  assert.equal((await staff(path, { method: 'POST' })).status, 403);
+  await db.tx((c) => claimConversation(c, agent, id));
+
+  for (const nonParticipant of [outsider, customer, staff, otherAgent]) {
+    assert.equal((await nonParticipant(`${path}/${id}/messages`)).status, 404);
+    assert.equal((await nonParticipant(`${path}/${id}/events`)).status, 404);
+    assert.equal((await send(nonParticipant, id, '1', 'Hello')).status, 404);
+  }
+
+  const sent = await send(guest, id, '1', 'Merhaba');
+  assert.equal(sent.status, 201);
+  const expected = await sent.json();
+  assert.equal(expected.senderKind, 'guest');
+  const history = await assigned(`${path}/${id}/messages`);
+  assert.deepEqual(await history.json(), {
+    messages: [expected],
+    nextCursor: expected.id,
+    hasMore: false,
+  });
+  assert.equal(
+    (await guest(`${path}/${id}/messages?after=invalid`)).status,
+    400,
+  );
+});
+
+test('concurrent send retries deduplicate and closing a chat blocks new sends', async (t) => {
+  const { db, client } = await fixture(t);
+  const customer = await client(buyer);
+  const id = await start(customer);
+  const responses = await Promise.all([
+    send(customer, id, 'retry', 'Hello'),
+    send(customer, id, 'retry', 'Hello'),
+  ]);
+  assert.deepEqual(
+    responses.map((response) => response.status).sort(),
+    [200, 201],
+  );
+  const [first, second] = await Promise.all(
+    responses.map((response) => response.json()),
+  );
+  assert.deepEqual(first, second);
+  assert.equal(
+    (await send(customer, id, 'retry', 'Different message')).status,
+    409,
+  );
+  await db.tx((c) => closeConversation(c, { user: buyer }, id));
+  assert.equal((await send(customer, id, 'new', 'Closed')).status, 409);
+  assert.equal((await send(customer, id, 'retry', 'Hello')).status, 200);
+});

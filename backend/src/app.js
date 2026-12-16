@@ -9,6 +9,7 @@ import {
   salesWorkspace,
 } from './sales.js';
 import express from 'express';
+import { mountSupportChat } from './support-chat.js';
 import { loadInvoice } from './invoices.js';
 import { renderInvoicePdf } from './invoice-pdf.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -54,6 +55,7 @@ import {
 
 const cookieName = 'takistir_session';
 const cartCookieName = 'takistir_cart';
+const supportCookieName = 'takistir_support';
 function readCookie(req, name) {
   const match = req.headers.cookie
     ?.split(';')
@@ -134,22 +136,36 @@ export function createApp({
     next();
   });
   app.use(express.json({ limit: '100kb' }));
+  async function sessionUser(sessionHash) {
+    if (!sessionHash) return null;
+    const { rows } = await db.query(
+      `SELECT u.id, u.name, u.email, u.home_address, u.tax_id, u.role
+       FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = $1 AND s.expires_at > now()`,
+      [sessionHash],
+    );
+    return rows[0] ?? null;
+  }
   app.use('/api', async (req, _res, next) => {
     const session = readCookie(req, cookieName);
     req.sessionHash = session ? tokenHash(session) : null;
     const cart = readCookie(req, cartCookieName);
     req.cartTokenHash = cart ? tokenHash(cart) : null;
-    req.user = null;
-    if (req.sessionHash) {
-      const { rows } = await db.query(
-        `SELECT u.id, u.name, u.email, u.home_address, u.tax_id, u.role
-         FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = $1 AND s.expires_at > now()`,
-        [req.sessionHash],
-      );
-      req.user = rows[0] ?? null;
-    }
+    req.user = await sessionUser(req.sessionHash);
     next();
+  });
+  mountSupportChat(app, {
+    db,
+    sessionUser,
+    guestHash(req) {
+      const token = readCookie(req, supportCookieName);
+      return /^[0-9a-f]{64}$/.test(token ?? '') ? tokenHash(token) : null;
+    },
+    issueGuestCookie(res) {
+      const token = randomBytes(32).toString('hex');
+      res.cookie(supportCookieName, token, cookieOptions);
+      return tokenHash(token);
+    },
   });
   // The state is read in one REPEATABLE READ snapshot so all lists agree.
   const snapshot = (user) => db.tx((c) => view(c, user), { readOnly: true });
@@ -482,6 +498,7 @@ export function createApp({
   );
   app.use((_req, res) => res.status(404).json({ error: 'Route not found.' }));
   app.use((error, _req, res, _next) => {
+    if (res.headersSent) return _next(error);
     if (error.type === 'entity.parse.failed')
       return res.status(400).json({ error: 'Invalid JSON body.' });
     if (error.type === 'entity.too.large')

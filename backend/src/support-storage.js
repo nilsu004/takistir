@@ -44,7 +44,7 @@ function participant(row, principal) {
     row.guest_token_hash === principal.guestTokenHash
   );
 }
-async function conversation(c, principal, id, { lock = false } = {}) {
+export async function conversation(c, principal, id, { lock = false } = {}) {
   if (!idPattern.test(id ?? '')) fail(404, 'Conversation not found.');
   const row = (
     await c.query(
