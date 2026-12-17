@@ -1,0 +1,168 @@
+.look-editor {
+  width: min(820px, 94vw);
+  max-height: 88dvh;
+  border: 0;
+  padding: 0;
+  background: var(--paper);
+  color: inherit;
+  overscroll-behavior: contain;
+}
+.look-editor::backdrop {
+  background: rgb(35 18 23 / 48%);
+}
+.look-editor header,
+.look-tools,
+.look-save {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.look-editor header,
+.look-body,
+.look-save {
+  padding: 20px clamp(16px, 4vw, 32px);
+}
+.look-editor header {
+  border-bottom: 1px solid var(--line);
+}
+.look-editor header img {
+  width: 64px;
+  height: 72px;
+  object-fit: cover;
+}
+.look-editor header button {
+  margin-left: auto;
+}
+.look-editor h2 {
+  font-size: clamp(26px, 4vw, 38px);
+  margin: 4px 0 0;
+}
+.look-tools,
+.look-save {
+  flex-wrap: wrap;
+}
+.look-tools strong,
+.look-save small {
+  margin-right: auto;
+}
+.look-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin: 16px 0;
+}
+.look-piece {
+  position: relative;
+  text-align: left;
+  background: none;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  align-self: start;
+  font: inherit;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.look-piece img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  margin-bottom: 8px;
+}
+button.look-piece:hover img {
+  outline: 2px solid var(--wine);
+}
+.look-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--paper);
+  width: 32px;
+  height: 32px;
+  font-size: 21px;
+  color: var(--wine);
+}
+.look-piece .text-button {
+  display: block;
+  margin-top: 6px;
+}
+.look-save {
+  position: sticky;
+  bottom: 0;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+@media (max-width: 580px) {
+  .look-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .look-save small {
+    width: 100%;
+  }
+  .look-save {
+    padding-block: 12px;
+  }
+  .look-tools strong {
+    width: 100%;
+  }
+}
+.look-tools {
+  margin-top: 20px;
+}
+.look-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 24px;
+}
+.look-cards article,
+.look-empty {
+  padding: clamp(18px, 3vw, 32px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.look-cards h3,
+.look-empty h3 {
+  font-size: 32px;
+  margin: 20px 0 8px;
+}
+.look-cards .manager-actions {
+  margin-top: 20px;
+}
+.look-strip,
+.look-empty div {
+  display: flex;
+  gap: 6px;
+}
+.look-strip a {
+  flex: 1;
+  min-width: 0;
+  max-width: 50%;
+}
+.look-strip img,
+.look-empty img {
+  width: 100%;
+  object-fit: cover;
+  aspect-ratio: 4/5;
+  display: block;
+}
+.look-empty {
+  text-align: center;
+  background: var(--cream);
+  padding-block: 52px;
+}
+.look-empty div {
+  justify-content: center;
+}
+.look-empty img {
+  width: min(24%, 112px);
+}
+.look-empty img:first-child {
+  transform: rotate(-7deg);
+}
+.look-empty img:last-child {
+  transform: rotate(7deg);
+}
