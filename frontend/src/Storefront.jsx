@@ -1,3 +1,5 @@
+import { Recommendations } from './recommendations/Recommendations.jsx';
+import { completeLook, readLooks } from './recommendations/select.js';
 import { useState } from 'react';
 import {
   Button,
@@ -231,6 +233,8 @@ export function Product({ id }) {
   const {
     products,
     addToCart,
+    cart,
+    cartBusy,
     toggleWishlist,
     wishlist,
     user,
@@ -238,6 +242,7 @@ export function Product({ id }) {
     reviews,
     submitReview,
   } = useStore();
+  const [look, setLook] = useState([]);
   const [qty, setQty] = useState(1);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewError, setReviewError] = useState('');
@@ -250,6 +255,11 @@ export function Product({ id }) {
         </EmptyState>
       </main>
     );
+  async function addProduct() {
+    if (await addToCart(id, Math.min(qty, product.stock))) {
+      setLook(completeLook(products, product, readLooks(), cart));
+    }
+  }
   const saved = wishlist.includes(id);
   const productReviews = reviews.filter((review) => review.productId === id);
   const customerReviews = productReviews.filter(
@@ -320,8 +330,8 @@ export function Product({ id }) {
               max={product.stock}
             />
             <Button
-              disabled={!product.stock || product.price === null}
-              onClick={() => addToCart(id, Math.min(qty, product.stock))}
+              disabled={cartBusy || !product.stock || product.price === null}
+              onClick={addProduct}
             >
               Add to cart
             </Button>
@@ -346,6 +356,13 @@ export function Product({ id }) {
           </div>
         </div>
       </div>
+      {look.length > 0 && (
+        <Recommendations
+          product={product}
+          products={look}
+          onClose={() => setLook([])}
+        />
+      )}
       <section className="reviews-section" id="reviews">
         <div className="section-heading">
           <h2>Customer reviews</h2>
