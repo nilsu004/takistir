@@ -65,14 +65,17 @@ export function refundEmail(refund) {
   };
 }
 
+// An email is claimed only while it has attempts left; this also applies to a
+// send whose lease expired (for example after a crash during sending).
 export async function claimRefundEmail(c, returnId) {
   const { rows } = await c.query(
     `UPDATE refund_emails SET status = 'sending', attempt_count = attempt_count + 1,
        claim_token = $2, lease_until = now() + interval '5 minutes', updated_at = now()
-     WHERE return_id = $1 AND (status IN ('pending', 'failed')
-       OR (status = 'sending' AND lease_until <= now()))
+     WHERE return_id = $1 AND attempt_count < $3
+       AND (status IN ('pending', 'failed')
+         OR (status = 'sending' AND lease_until <= now()))
      RETURNING return_id, claim_token, attempt_count`,
-    [returnId, randomUUID()],
+    [returnId, randomUUID(), MAX_ATTEMPTS],
   );
   return rows[0] ?? null;
 }
@@ -116,11 +119,19 @@ export async function sendRefundEmail(db, returnId, mailer) {
 
 /** Sends every refund email that is waiting (new, failed or lease expired). */
 export async function sendPendingRefundEmails(db, mailer, { limit = 20 } = {}) {
+  // A last attempt that never finished is recorded as failed, so it is not
+  // left "sending" forever and is not tried a sixth time.
+  await db.query(
+    `UPDATE refund_emails SET status = 'failed', claim_token = NULL,
+       lease_until = NULL, updated_at = now()
+     WHERE status = 'sending' AND lease_until <= now() AND attempt_count >= $1`,
+    [MAX_ATTEMPTS],
+  );
   const { rows } = await db.query(
     `SELECT return_id FROM refund_emails
-     WHERE (status = 'pending')
-        OR (status = 'failed' AND attempt_count < $1)
-        OR (status = 'sending' AND lease_until <= now())
+     WHERE attempt_count < $1
+       AND (status IN ('pending', 'failed')
+         OR (status = 'sending' AND lease_until <= now()))
      ORDER BY updated_at, return_id
      LIMIT $2`,
     [MAX_ATTEMPTS, limit],

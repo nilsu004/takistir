@@ -182,6 +182,39 @@ test('a mail failure keeps the refund, is retried, and stops after the limit', a
   );
 });
 
+test('an interrupted send is retried only while attempts are left, never a sixth time', async (t) => {
+  const { db } = await freshDb(t);
+  const { id } = await approved(db);
+  const mailer = recordingMailer();
+  // A sender crashed during its fourth attempt: the expired lease is retried.
+  const crash = (attempts) =>
+    db.query(
+      `UPDATE refund_emails SET status='sending', attempt_count=$2,
+         claim_token=gen_random_uuid(), lease_until=now()-interval '1 second'
+       WHERE return_id=$1`,
+      [id, attempts],
+    );
+  await crash(MAX_ATTEMPTS - 1);
+  assert.deepEqual(await sendPendingRefundEmails(db, mailer), { [id]: 'sent' });
+  assert.equal(mailer.sent.length, 1);
+
+  // The same crash on the last attempt: no sixth attempt, recorded as failed.
+  const other = await approved(db);
+  await db.query(
+    `UPDATE refund_emails SET status='sending', attempt_count=$2,
+       claim_token=gen_random_uuid(), lease_until=now()-interval '1 second'
+     WHERE return_id=$1`,
+    [other.id, MAX_ATTEMPTS],
+  );
+  assert.deepEqual(await sendPendingRefundEmails(db, mailer), {});
+  assert.equal(await sendRefundEmail(db, other.id, mailer), null);
+  assert.equal(mailer.sent.length, 1);
+  assert.deepEqual(
+    (await emails(db)).find((e) => e.return_id === other.id),
+    { return_id: other.id, status: 'failed', attempt_count: MAX_ATTEMPTS },
+  );
+});
+
 test('two senders running at the same time send each email once', async (t) => {
   const { db } = await freshDb(t);
   await approved(db);
