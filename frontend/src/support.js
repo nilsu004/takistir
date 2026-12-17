@@ -54,3 +54,20 @@ export function subscribe(id, receive, status) {
     stream?.close();
   };
 }
+
+export function readConversationId(key) {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function saveConversationId(key, id) {
+  try {
+    if (id === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, id);
+  } catch {
+    // React state keeps the conversation usable without reload persistence.
+  }
+}

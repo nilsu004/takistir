@@ -1,4 +1,10 @@
-import { mergeMessages, sendSupportMessage, subscribe } from './support.js';
+import {
+  readConversationId,
+  saveConversationId,
+  mergeMessages,
+  sendSupportMessage,
+  subscribe,
+} from './support.js';
 import { useEffect, useRef, useState } from 'react';
 import { money, navigate } from './data.js';
 import { useStore } from './Store.jsx';
@@ -350,7 +356,7 @@ export function Chat() {
   const ref = useRef(null);
   const [draft, setDraft] = useState('');
   const storageKey = 'support:' + (user ? 'customer:' + user.id : 'guest');
-  const [id, setId] = useState(() => sessionStorage.getItem(storageKey));
+  const [id, setId] = useState(() => readConversationId(storageKey));
   const [messages, setMessages] = useState([]);
   const [status, setStatus] = useState('');
   const [attempt, retry] = useState(0);
@@ -376,7 +382,7 @@ export function Chat() {
     setChatOpen(false);
   }
   function reset() {
-    sessionStorage.removeItem(storageKey);
+    saveConversationId(storageKey, null);
     setId(null);
     setMessages([]);
     setStatus('');
@@ -394,7 +400,7 @@ export function Chat() {
       if (!conversation) {
         conversation = (await sendSupportMessage()).id;
         setId(conversation);
-        sessionStorage.setItem(storageKey, conversation);
+        saveConversationId(storageKey, conversation);
       }
       if (pending.current?.body !== body)
         pending.current = { key: crypto.randomUUID(), body };
