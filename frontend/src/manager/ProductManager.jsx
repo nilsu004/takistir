@@ -5,6 +5,7 @@ import { useApiResource } from '../use-api-resource.js';
 import { ordersPath } from '../orders/orders-client.js';
 import { displayDate, money } from '../data.js';
 import { orderStatuses, productImages } from './model.js';
+import { LookCollections } from './LookEditor.jsx';
 import './manager.css';
 
 const tabs = [
@@ -13,6 +14,7 @@ const tabs = [
   'Orders & deliveries',
   'Review moderation',
   'Seasonal Picks',
+  'Look Collections',
 ];
 const blankProduct = {
   id: '',
@@ -110,6 +112,7 @@ export default function ProductManager() {
         {tab === tabs[2] && <Deliveries />}
         {tab === tabs[3] && <Reviews />}
         {tab === tabs[4] && <SeasonalPicksEditor />}
+        {tab === tabs[5] && <LookCollections products={products} />}
       </fieldset>
     </main>
   );
