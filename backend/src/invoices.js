@@ -59,14 +59,16 @@ export async function loadInvoice(c, orderId) {
  * Internal SCRUM-61 worker contract. A lease lets an interrupted send be retried.
  * The mail provider should deduplicate by the stable invoice number.
  */
-export async function claimInvoiceEmail(c, orderId) {
+export async function claimInvoiceEmail(c, orderId, maxAttempts = 5) {
+  // Only while attempts are left, also for a send whose lease expired.
   const { rows } = await c.query(
     `UPDATE invoice_emails SET status = 'sending', attempt_count = attempt_count + 1,
        claim_token = $2, lease_until = now() + interval '5 minutes', updated_at = now()
-     WHERE order_id = $1 AND (status IN ('pending', 'failed')
-       OR (status = 'sending' AND lease_until <= now()))
+     WHERE order_id = $1 AND attempt_count < $3
+       AND (status IN ('pending', 'failed')
+         OR (status = 'sending' AND lease_until <= now()))
      RETURNING order_id, claim_token, attempt_count`,
-    [orderId, randomUUID()],
+    [orderId, randomUUID(), maxAttempts],
   );
   return rows[0] ?? null;
 }
