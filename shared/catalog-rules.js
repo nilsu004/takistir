@@ -17,6 +17,22 @@ export const productImages = [
   ...demoProducts.map(({ image }) => image),
 ];
 
+// Requirement 11: the Product Manager may enter a product's unit cost when
+// adding it. Blank (null) means reports use 50% of the paid sale price; 0 is a
+// real zero cost.
+export function validateCost(cost) {
+  if (cost === null || cost === undefined) return '';
+  if (
+    typeof cost !== 'number' ||
+    !Number.isFinite(cost) ||
+    cost < 0 ||
+    cost > 999999999 ||
+    Math.abs(cost * 100 - Math.round(cost * 100)) > 0.00001
+  )
+    return 'Cost must be blank or a non-negative amount with up to two decimal places (maximum 999,999,999).';
+  return '';
+}
+
 export function validateProduct(product, products, categories, editingId) {
   const required = [
     'id',
@@ -63,6 +79,8 @@ export function validateProduct(product, products, categories, editingId) {
   )
     return 'Stock must be a whole number between 0 and 1,000,000.';
   if (!productImages.includes(product.image)) return 'Select a product image.';
+  const costError = validateCost(product.cost);
+  if (costError) return costError;
   if (
     required.some(
       (key) =>
