@@ -39,7 +39,7 @@ export function invoiceEmail(invoice, pdf) {
  * email is not waiting (already sent, or another worker is sending it).
  */
 export async function sendInvoiceEmail(db, orderId, mailer) {
-  const claim = await db.tx((c) => claimInvoiceEmail(c, orderId));
+  const claim = await db.tx((c) => claimInvoiceEmail(c, orderId, MAX_ATTEMPTS));
   if (!claim) return null;
   let sent = false;
   try {
@@ -64,11 +64,19 @@ export async function sendPendingInvoiceEmails(
   mailer,
   { limit = 20 } = {},
 ) {
+  // A last attempt that never finished is recorded as failed, so it is not
+  // left "sending" forever and is not tried a sixth time.
+  await db.query(
+    `UPDATE invoice_emails SET status = 'failed', claim_token = NULL,
+       lease_until = NULL, updated_at = now()
+     WHERE status = 'sending' AND lease_until <= now() AND attempt_count >= $1`,
+    [MAX_ATTEMPTS],
+  );
   const { rows } = await db.query(
     `SELECT order_id FROM invoice_emails
-     WHERE (status = 'pending')
-        OR (status = 'failed' AND attempt_count < $1)
-        OR (status = 'sending' AND lease_until <= now())
+     WHERE attempt_count < $1
+       AND (status IN ('pending', 'failed')
+         OR (status = 'sending' AND lease_until <= now()))
      ORDER BY updated_at, order_id
      LIMIT $2`,
     [MAX_ATTEMPTS, limit],

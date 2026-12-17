@@ -184,6 +184,37 @@ test('a failed send keeps the order, is retried later and stops after the limit'
   assert.deepEqual(await sendPendingInvoiceEmails(db, fakeMailer()), {});
 });
 
+test('an interrupted send is retried only while attempts are left, never a sixth time', async (t) => {
+  const { db } = await freshDb(t);
+  const crash = (id, attempts) =>
+    db.query(
+      `UPDATE invoice_emails SET status='sending', attempt_count=$2,
+         claim_token=gen_random_uuid(), lease_until=now()-interval '1 second'
+       WHERE order_id=$1`,
+      [id, attempts],
+    );
+  // A worker crashed during the fourth attempt: the expired lease is retried.
+  const id = await order(db);
+  await crash(id, MAX_ATTEMPTS - 1);
+  const mailer = fakeMailer();
+  assert.deepEqual(await sendPendingInvoiceEmails(db, mailer), {
+    [id]: 'sent',
+  });
+  assert.equal(mailer.sent.length, 1);
+
+  // The same crash on the last attempt: no sixth attempt, recorded as failed.
+  const other = await order(db, 'invoice-2');
+  await crash(other, MAX_ATTEMPTS);
+  assert.deepEqual(await sendPendingInvoiceEmails(db, mailer), {});
+  assert.equal(await sendInvoiceEmail(db, other, mailer), null);
+  assert.equal(mailer.sent.length, 1);
+  assert.deepEqual(await queue(db, other), {
+    status: 'failed',
+    attempt_count: MAX_ATTEMPTS,
+    sent_at: null,
+  });
+});
+
 test('two workers running at the same time send each invoice once', async (t) => {
   const { db } = await freshDb(t);
   const ids = [
