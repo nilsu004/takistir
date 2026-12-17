@@ -1,12 +1,13 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const vite = await createServer({
-  root: new URL('../..', import.meta.url).pathname.replace(/^\/(.:)/, '$1'),
-  server: { middlewareMode: true },
+  root: fileURLToPath(new URL('../..', import.meta.url)),
+  server: { middlewareMode: true, ws: false, watch: null },
   appType: 'custom',
 });
 after(() => vite.close());

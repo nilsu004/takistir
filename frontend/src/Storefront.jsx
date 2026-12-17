@@ -335,14 +335,16 @@ export function Product({ id }) {
             >
               Add to cart
             </Button>
-            <Button
-              secondary
-              aria-label={saved ? 'Remove from wishlist' : 'Add to wishlist'}
-              aria-pressed={saved}
-              onClick={() => toggleWishlist(id)}
-            >
-              {saved ? '♥' : '♡'}
-            </Button>
+            {(!user || user.role === 'customer') && (
+              <Button
+                secondary
+                aria-label={saved ? 'Remove from wishlist' : 'Add to wishlist'}
+                aria-pressed={saved}
+                onClick={() => toggleWishlist(id)}
+              >
+                {saved ? '♥' : '♡'}
+              </Button>
+            )}
           </div>
           <div className="product-specs">
             <p>
@@ -479,33 +481,7 @@ export function Product({ id }) {
 
 export { Cart } from './cart/Cart.jsx';
 
-export function Wishlist() {
-  const { products, wishlist, user } = useStore();
-  const savedProducts = products.filter(({ id }) => wishlist.includes(id));
-  return (
-    <main className="page wishlist-page">
-      <div className="container">
-        <h1>Wishlist</h1>
-        <div className="wishlist-items">
-          {!user && (
-            <p className="wishlist-note">
-              Guest favourites stay in this browser.{' '}
-              <a href="#/login?next=%2Fwishlist">Sign in</a> for discount
-              notifications.
-            </p>
-          )}
-          {savedProducts.length ? (
-            <ProductGrid products={savedProducts} />
-          ) : (
-            <EmptyState title="Your wishlist is empty">
-              Save products with the heart button to find them here.
-            </EmptyState>
-          )}
-        </div>
-      </div>
-    </main>
-  );
-}
+export { Wishlist } from './profile/Wishlist.jsx';
 
 export function Info({ section }) {
   const { setChatOpen } = useStore();
@@ -520,7 +496,7 @@ export function Info({ section }) {
     ],
     privacy: [
       'Privacy',
-      'Your cart is stored by the API; guests use a browser cookie and signed-in customers use their account. Your wishlist is stored in this browser. The API checks demo card details for payment and does not store them.',
+      'Your cart is stored by the API; guests use a browser cookie and signed-in customers use their account. Guest favourites stay in this browser. Customer wishlists are saved to the signed-in account for discount notifications. The API checks demo card details for payment and does not store them.',
     ],
   }[section];
   if (!content)
