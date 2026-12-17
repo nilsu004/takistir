@@ -21,7 +21,7 @@ export function Button({
 }
 
 export function Header({ showInvitation = false }) {
-  const { cart, user, categories, notifications } = useStore();
+  const { cart, user, categories, notifications, wishlist } = useStore();
   const [search, setSearch] = useState('');
   const count = cart.reduce((sum, item) => sum + item.qty, 0);
   return (
@@ -73,7 +73,11 @@ export function Header({ showInvitation = false }) {
               Notifications ({notifications.filter((n) => !n.readAt).length})
             </a>
           )}
-          <a href="#/wishlist">♡ Wishlist</a>
+          {(!user || user.role === 'customer') && (
+            <a href="#/wishlist">
+              ♡ Wishlist{wishlist.length > 0 && ' (' + wishlist.length + ')'}
+            </a>
+          )}
           <a href="#/cart">Cart ({count})</a>
         </nav>
       </div>
@@ -188,8 +192,8 @@ export function ProductGallery({ product }) {
   );
 }
 
-export function ProductCard({ product }) {
-  const { wishlist, toggleWishlist } = useStore();
+export function ProductCard({ product, inWishlist }) {
+  const { wishlist, toggleWishlist, user, busy } = useStore();
   const saved = wishlist.includes(product.id);
   return (
     <article className="product-card">
@@ -216,14 +220,18 @@ export function ProductCard({ product }) {
           {money(product.price)}
           {product.discount > 0 && <small> · {product.discount}% off</small>}
         </span>{' '}
-        <button
-          className="heart"
-          aria-label={`${saved ? 'Remove' : 'Save'} ${product.name} ${saved ? 'from' : 'to'} wishlist`}
-          aria-pressed={saved}
-          onClick={() => toggleWishlist(product.id)}
-        >
-          {saved ? '♥' : '♡'}
-        </button>
+        {(!user || user.role === 'customer') && (
+          <button
+            type="button"
+            disabled={busy}
+            className={inWishlist ? 'text-button wishlist-remove' : 'heart'}
+            aria-label={`${saved ? 'Remove' : 'Save'} ${product.name} ${saved ? 'from' : 'to'} wishlist`}
+            aria-pressed={inWishlist ? undefined : saved}
+            onClick={() => toggleWishlist(product.id)}
+          >
+            {inWishlist ? 'Remove' : saved ? '♥' : '♡'}
+          </button>
+        )}
       </div>
       <a className="button button-secondary" href={`#/product/${product.id}`}>
         View product
@@ -232,11 +240,15 @@ export function ProductCard({ product }) {
   );
 }
 
-export function ProductGrid({ products }) {
+export function ProductGrid({ products, inWishlist = false }) {
   return (
     <div className="product-grid">
       {products.map((product) => (
-        <ProductCard key={product.id} product={product} />
+        <ProductCard
+          key={product.id}
+          product={product}
+          inWishlist={inWishlist}
+        />
       ))}
     </div>
   );
