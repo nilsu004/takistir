@@ -1,3 +1,10 @@
+import {
+  readConversationId,
+  saveConversationId,
+  mergeMessages,
+  sendSupportMessage,
+  subscribe,
+} from './support.js';
 import { useEffect, useRef, useState } from 'react';
 import { money, navigate } from './data.js';
 import { useStore } from './Store.jsx';
@@ -348,28 +355,65 @@ export function Chat() {
   const { chatOpen, setChatOpen, user } = useStore();
   const ref = useRef(null);
   const [draft, setDraft] = useState('');
-  const [messages, setMessages] = useState([
-    { from: 'agent', text: 'Hello! How can we help you?' },
-  ]);
+  const storageKey = 'support:' + (user ? 'customer:' + user.id : 'guest');
+  const [id, setId] = useState(() => readConversationId(storageKey));
+  const [messages, setMessages] = useState([]);
+  const [status, setStatus] = useState('');
+  const [attempt, retry] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const pending = useRef(null);
+  const log = useRef(null);
   useEffect(() => {
-    if (chatOpen && !ref.current.open) ref.current.showModal();
-  }, [chatOpen]);
+    if (!chatOpen) return;
+    if (!ref.current.open) ref.current.showModal();
+    if (id)
+      return subscribe(
+        id,
+        (rows) => setMessages((old) => mergeMessages(old, rows)),
+        setStatus,
+      );
+  }, [chatOpen, id, attempt]);
+  useEffect(() => {
+    if (chatOpen) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages, chatOpen]);
   function close() {
     ref.current.close();
     setChatOpen(false);
   }
-  function send(event) {
+  function reset() {
+    saveConversationId(storageKey, null);
+    setId(null);
+    setMessages([]);
+    setStatus('');
+    setError('');
+    pending.current = null;
+  }
+  async function send(event) {
     event.preventDefault();
-    if (!draft.trim()) return;
-    setMessages((rows) => [
-      ...rows,
-      { from: 'customer', text: draft.trim() },
-      {
-        from: 'agent',
-        text: 'Thanks for your message. This is a demo conversation; a real support agent is not connected.',
-      },
-    ]);
-    setDraft('');
+    const body = draft.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setError('');
+    try {
+      let conversation = id;
+      if (!conversation) {
+        conversation = (await sendSupportMessage()).id;
+        setId(conversation);
+        saveConversationId(storageKey, conversation);
+      }
+      if (pending.current?.body !== body)
+        pending.current = { key: crypto.randomUUID(), body };
+      const saved = await sendSupportMessage(conversation, pending.current);
+      setMessages((old) => mergeMessages(old, [saved]));
+      pending.current = null;
+      setDraft('');
+    } catch (e) {
+      if ([404, 409].includes(e.status)) setStatus('Unavailable');
+      setError(e.message);
+    } finally {
+      setSending(false);
+    }
   }
   return (
     <dialog
@@ -382,7 +426,9 @@ export function Chat() {
       <div className="chat-heading">
         <div>
           <h2 id="chat-title">Live chat</h2>
-          <p>{user ? user.name : 'Guest'} · Demo conversation</p>
+          <p>
+            {user ? user.name : 'Guest'} · {id ? status : 'Customer support'}
+          </p>
         </div>
         <button
           className="icon-button"
@@ -392,10 +438,30 @@ export function Chat() {
           ×
         </button>
       </div>
-      <div className="chat-messages" aria-live="polite">
-        {messages.map((message, index) => (
-          <p className={`message ${message.from}`} key={index}>
-            {message.text}
+      <div
+        ref={log}
+        className="chat-messages"
+        role="log"
+        aria-label="Conversation"
+      >
+        {!id && (
+          <p className="message">
+            How can we help? Send a message to start a conversation with our
+            team.
+          </p>
+        )}
+        {messages.map((message) => (
+          <p
+            className={
+              'message ' +
+              (message.senderKind === 'agent' ? 'agent' : 'customer')
+            }
+            key={message.id}
+          >
+            <span className="sr-only">
+              {message.senderKind === 'agent' ? 'Support: ' : 'You: '}
+            </span>
+            {message.body}
           </p>
         ))}
       </div>
@@ -405,32 +471,29 @@ export function Chat() {
         </label>
         <textarea
           id="chat-message"
+          disabled={sending}
+          maxLength={2000}
           placeholder="Write a message…"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           required
         />
+        {error && <p role="alert">{error}</p>}
         <div className="chat-actions">
-          <label className="text-button attachment-label">
-            Attach file
-            <input
-              type="file"
-              accept="image/*,video/*,application/pdf"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file)
-                  setMessages((rows) => [
-                    ...rows,
-                    {
-                      from: 'customer',
-                      text: `Attachment preview: ${file.name} (not uploaded)`,
-                    },
-                  ]);
-                event.target.value = '';
-              }}
-            />
-          </label>
-          <Button type="submit">Send</Button>
+          <small>{draft.length} / 2000</small>
+          {status === 'Unavailable' ? (
+            <Button type="button" disabled={sending} onClick={reset}>
+              Start new chat
+            </Button>
+          ) : status === 'Disconnected' ? (
+            <Button type="button" onClick={() => retry((n) => n + 1)}>
+              Reconnect
+            </Button>
+          ) : (
+            <Button type="submit" disabled={sending || !draft.trim()}>
+              {sending ? 'Sending…' : error ? 'Retry' : 'Send'}
+            </Button>
+          )}
         </div>
       </form>
     </dialog>
@@ -438,7 +501,7 @@ export function Chat() {
 }
 
 export function Overlays() {
-  const { toast, chatOpen, setChatOpen } = useStore();
+  const { user, toast, chatOpen, setChatOpen } = useStore();
   return (
     <>
       {!chatOpen && (
@@ -458,7 +521,7 @@ export function Overlays() {
           {toast}
         </div>
       )}
-      <Chat />
+      <Chat key={user?.id ?? 'guest'} />
     </>
   );
 }
