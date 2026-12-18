@@ -9,6 +9,7 @@ import {
 import { displayDate, money, navigate, returnEligible } from './data.js';
 import { useStore } from './Store.jsx';
 import { useApiResource } from './use-api-resource.js';
+import { OrderActions, deliveryStatus } from './orders/OrderActions.jsx';
 import { ordersPath } from './orders/orders-client.js';
 import { InvoiceDocument } from './invoice/InvoiceDocument.jsx';
 
@@ -179,7 +180,7 @@ export function Orders() {
                       {order.status}
                     </span>
                   </td>
-                  <td>{order.completed ? 'Delivered' : 'Not delivered yet'}</td>
+                  <td>{deliveryStatus(order)}</td>
                   <td>
                     <a
                       className="text-button"
@@ -199,13 +200,7 @@ export function Orders() {
 }
 
 export function Order({ id }) {
-  const {
-    user,
-    allProducts: products,
-    cancelOrder,
-    requestReturn,
-  } = useStore();
-  const [cancelOpen, setCancelOpen] = useState(false);
+  const { user, allProducts: products, requestReturn } = useStore();
   const [returnOpen, setReturnOpen] = useState(false);
   const { data, loading, error, reload } = useApiResource(
     `/orders/${encodeURIComponent(id)}`,
@@ -241,7 +236,7 @@ export function Order({ id }) {
       <a className="text-button" href="#/orders">
         ← Order history
       </a>
-      <div className="page-heading">
+      <div className="page-heading order-heading">
         <h1>Order #{id}</h1>
         <span className="badge">{order.status}</span>
       </div>
@@ -298,51 +293,20 @@ export function Order({ id }) {
       <div className="panel">
         <h2>Delivery</h2>
         <p>Delivery ID: {order.deliveryId}</p>
-        <p>{order.completed ? 'Delivered' : 'Not delivered yet'}</p>
+        <p>{deliveryStatus(order)}</p>
         <p>{order.address}</p>
         {order.deliveryPhone && <p>Phone: {order.deliveryPhone}</p>}
         {order.tracking && (
           <p className="muted">Tracking ID: {order.tracking}</p>
         )}
       </div>
-      <div className="button-row">
-        <a className="button button-secondary" href={`#/invoice/${id}`}>
-          View invoice
-        </a>
-        {order.status === 'Processing' && (
-          <Button secondary onClick={() => setCancelOpen(true)}>
-            Cancel order
-          </Button>
-        )}
+      <OrderActions order={order} reload={reload}>
         {eligible && !order.returnRequest && (
           <Button secondary onClick={() => setReturnOpen(!returnOpen)}>
             Request a return
           </Button>
         )}
-      </div>
-      {cancelOpen && order.status === 'Processing' && (
-        <div className="panel">
-          <h2>Cancel this order?</h2>
-          <p>The order has not shipped yet.</p>
-          <div className="button-row">
-            <Button
-              onClick={async () => {
-                const failure = await cancelOrder(id);
-                setActionError(failure || '');
-                if (!failure) {
-                  setCancelOpen(false);
-                  reload();
-                }
-              }}
-            >
-              Confirm cancellation
-            </Button>
-            <Button secondary onClick={() => setCancelOpen(false)}>
-              Keep order
-            </Button>
-          </div>
-        </div>
-      )}
+      </OrderActions>
       {returnOpen && eligible && !order.returnRequest && (
         <form
           className="panel form-stack"

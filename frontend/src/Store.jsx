@@ -153,7 +153,7 @@ export function StoreProvider({ children }) {
       return { data: response.data, state: response.state, error: '' };
     } catch (error) {
       setToast(error.message);
-      return { error: error.message };
+      return { error: error.message, status: error.status };
     } finally {
       pending.current = false;
       setBusy(false);
@@ -371,15 +371,13 @@ export function StoreProvider({ children }) {
       refresh();
     }
   }
-  async function cancelOrder(id) {
-    return (
-      await mutate(
-        `/orders/${encodeURIComponent(id)}/cancel`,
-        'POST',
-        {},
-        'Order cancelled.',
-      )
-    ).error;
+  function cancelOrder(id) {
+    return mutate(
+      `/orders/${encodeURIComponent(id)}/cancel`,
+      'POST',
+      {},
+      'Order cancelled.',
+    );
   }
   async function requestReturn(id, selected) {
     return !(
