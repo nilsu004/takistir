@@ -97,3 +97,27 @@ database, after a full buy → cancel → deliver → return → review flow (ch
 that stock equals seed stock − sold + cancelled + approved returns), and once
 per check with a deliberately broken row. It also checks that migration files
 are numbered 001, 002, … without duplicates.
+
+## Sales report queries and cost data (SCRUM-84)
+
+Files in `queries/` (each one is a single query; `$1` = start date, `$2` = end date, both included):
+
+| File                     | What it returns                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `sales_invoices.sql`     | Invoices in the date range, newest first (cancelled orders are still listed).   |
+| `sales_daily_profit.sql` | Gross, cost, refunds, returned cost and profit per day, for the chart.          |
+| `product_costs.sql`      | Each product's entered cost and the cost a new sale would save (no parameters). |
+
+Rules (the same as `salesWorkspace()` in `backend/src/sales.js`):
+
+1. Sales use the price and cost saved on the order, never today's values.
+2. An empty product cost means 50% of the sale price. An entered `0` stays `0`.
+3. Cancelled orders are not counted.
+4. A refund counts on the day it was approved (UTC) and its cost comes back:
+   `profit = gross - refunds - cost + returned_cost`.
+
+Demo costs live in `backend/src/seed-costs.js` (backend only, so customers never
+receive them) and in migration `019_add_demo_product_costs.sql` for older
+databases. TK-021..TK-023 have no cost on purpose to show the 50% rule.
+`backend/test/sales-report-query.test.js` runs these files and checks them
+against the Sales Manager report.
