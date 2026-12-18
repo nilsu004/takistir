@@ -186,3 +186,36 @@ test('concurrent send retries deduplicate and closing a chat blocks new sends', 
   assert.equal((await send(customer, id, 'new', 'Closed')).status, 409);
   assert.equal((await send(customer, id, 'retry', 'Hello')).status, 200);
 });
+
+test('SCRUM-96: each message saves who sent it', async (t) => {
+  const { db, client } = await fixture(t);
+  const customer = await client(buyer);
+  const assigned = await client(agent);
+  const guest = await client();
+
+  const customerChat = await start(customer);
+  await db.tx((c) => claimConversation(c, agent, customerChat));
+  assert.equal(
+    (await send(customer, customerChat, '1', 'Merhaba')).status,
+    201,
+  );
+  assert.equal(
+    (await send(assigned, customerChat, '1', 'Merhaba!')).status,
+    201,
+  );
+
+  const guestChat = await start(guest);
+  assert.equal(
+    (await send(guest, guestChat, '1', 'Kargo ne zaman?')).status,
+    201,
+  );
+
+  const { rows } = await db.query(
+    'SELECT sender_kind, sender_user_id FROM support_messages ORDER BY id',
+  );
+  assert.deepEqual(rows, [
+    { sender_kind: 'customer', sender_user_id: buyer.id },
+    { sender_kind: 'agent', sender_user_id: agent.id },
+    { sender_kind: 'guest', sender_user_id: null },
+  ]);
+});
