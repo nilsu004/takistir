@@ -645,6 +645,50 @@ test('reports book sales on sale date and refunds plus cost reversals on approva
     combined.totals.profit,
   );
 });
+test('a same-day partial refund reconciles cents without changing the issued invoice total', async (t) => {
+  const { db, sales, pricing, buy, returnFor } = await fixture(t);
+  await pricing(19.99, 7.31);
+  const id = await buy(3);
+  const { body: invoice } = await sales(`/orders/${id}/invoice`);
+  const request = await returnFor(id);
+  assert.equal(
+    (
+      await sales(`/sales/returns/${request}/receive`, 'POST', {
+        confirmed: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await sales(`/sales/returns/${request}/approve`, 'POST', {})).status,
+    200,
+  );
+  await db.query('UPDATE refunds SET approved_at=$1 WHERE return_id=$2', [
+    `${invoice.date}T12:00:00Z`,
+    request,
+  ]);
+
+  const report = await sales(range(invoice.date));
+  assert.equal(report.status, 200);
+  assert.equal(
+    report.body.invoices.find((entry) => entry.id === id)?.total,
+    59.97,
+  );
+  assert.deepEqual(report.body.totals, {
+    gross: 59.97,
+    cost: 21.93,
+    refunds: 19.99,
+    returnedCost: 7.31,
+    net: 39.98,
+    netCost: 14.62,
+    profit: 25.36,
+  });
+  assert.deepEqual(
+    report.body.series.map(({ date, profit }) => ({ date, profit })),
+    [{ date: invoice.date, profit: 25.36 }],
+  );
+});
+
 test('pending returns do not reduce revenue; cancelled orders remain labelled in invoices only', async (t) => {
   const { sales, customer, pricing, buy, returnFor } = await fixture(t);
   await pricing(100, 0);
