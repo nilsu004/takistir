@@ -424,6 +424,31 @@ test('all product/category/stock mutations enforce product-manager access and pr
   );
 });
 
+test('stock updates expose sold-out and restocked products without changing catalog details', async (t) => {
+  const { manager, guest } = await fixture(t);
+  const id = 'TK-001';
+  const detailPath = `/products/${id}`;
+  const initial = await guest(detailPath);
+  assert.equal(initial.status, 200);
+  assert.equal(initial.body.available, true);
+
+  for (const stock of [0, 7]) {
+    const updated = await manager(`/manager${detailPath}/stock`, 'PATCH', {
+      stock,
+    });
+    assert.equal(updated.status, 200);
+    const detail = await guest(detailPath);
+    assert.equal(detail.status, 200);
+    assert.deepEqual(detail.body, {
+      ...initial.body,
+      stock,
+      available: stock > 0,
+    });
+    const catalog = (await guest('/state')).body.state.products;
+    assert.equal(catalog.find((entry) => entry.id === id)?.stock, stock);
+  }
+});
+
 test('archiving and editing purchased products preserve stored orders, invoices and PDF access', async (t) => {
   const { manager, login } = await fixture(t);
   const customer = await login('deniz@example.com', 'CustomerDemo!24');
