@@ -1,21 +1,25 @@
 import { useRef, useState } from 'react';
 import { Button, Notice } from '../components.jsx';
-import { money } from '../data.js';
+import { money, returnEligible } from '../data.js';
 import { useStore } from '../Store.jsx';
+import { ReturnForm } from './ReturnForm.jsx';
 
 export function deliveryStatus(order) {
   if (order.status === 'Cancelled') return 'Delivery cancelled';
   return order.completed ? 'Delivered' : 'Not delivered yet';
 }
 
-export function OrderActions({ order, reload, children }) {
-  const { user, cancelOrder } = useStore();
+export function OrderActions({ order, reload }) {
+  const { user, cancelOrder, requestReturn } = useStore();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const trigger = useRef(null);
   const owner = user?.role === 'customer' && user.id === order.customerId;
   const canCancel = owner && order.status === 'Processing';
+  const delivered =
+    owner && order.status === 'Delivered' && !order.returnRequest;
+  const canReturn = delivered && returnEligible(order);
 
   function close() {
     setOpen(false);
@@ -23,12 +27,14 @@ export function OrderActions({ order, reload, children }) {
     trigger.current?.focus();
   }
 
-  async function submit() {
+  async function submit(selected) {
     if (pending) return;
     setPending(true);
     setError('');
-    const result = await cancelOrder(order.id);
-    // A shipment in another session can invalidate the open form.
+    const result = canCancel
+      ? await cancelOrder(order.id)
+      : await requestReturn(order.id, selected);
+    // A shipment or a return in another session can invalidate the open form.
     if (!result.error || result.status === 409) {
       reload();
       return;
@@ -46,7 +52,7 @@ export function OrderActions({ order, reload, children }) {
         >
           View invoice
         </a>
-        {canCancel && (
+        {(canCancel || canReturn) && (
           <Button
             secondary
             ref={trigger}
@@ -55,11 +61,16 @@ export function OrderActions({ order, reload, children }) {
             aria-controls={open ? 'order-action' : undefined}
             onClick={open ? close : () => setOpen(true)}
           >
-            Cancel order
+            {canCancel ? 'Cancel order' : 'Request a return'}
           </Button>
         )}
-        {children}
       </div>
+      {delivered && !canReturn && (
+        <p className="muted return-window">
+          Returns are available within 30 days of purchase. This order is
+          outside that window.
+        </p>
+      )}
       {open && canCancel && (
         <section
           id="order-action"
@@ -76,11 +87,20 @@ export function OrderActions({ order, reload, children }) {
             <Button secondary autoFocus disabled={pending} onClick={close}>
               Keep order
             </Button>
-            <Button disabled={pending} onClick={submit}>
+            <Button disabled={pending} onClick={() => submit()}>
               {pending ? 'Cancelling…' : 'Confirm cancellation'}
             </Button>
           </div>
         </section>
+      )}
+      {open && canReturn && (
+        <ReturnForm
+          order={order}
+          onSubmit={submit}
+          onClose={close}
+          pending={pending}
+          error={error}
+        />
       )}
     </>
   );

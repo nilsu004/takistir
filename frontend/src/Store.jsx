@@ -379,15 +379,13 @@ export function StoreProvider({ children }) {
       'Order cancelled.',
     );
   }
-  async function requestReturn(id, selected) {
-    return !(
-      await mutate(
-        `/orders/${encodeURIComponent(id)}/returns`,
-        'POST',
-        { selected },
-        'Return requested.',
-      )
-    ).error;
+  function requestReturn(id, selected) {
+    return mutate(
+      `/orders/${encodeURIComponent(id)}/returns`,
+      'POST',
+      { selected },
+      'Return requested.',
+    );
   }
   return (
     <StoreContext.Provider

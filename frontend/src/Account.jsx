@@ -180,7 +180,14 @@ export function Orders() {
                       {order.status}
                     </span>
                   </td>
-                  <td>{deliveryStatus(order)}</td>
+                  <td>
+                    {deliveryStatus(order)}
+                    {!order.returnRequest && returnEligible(order) && (
+                      <small className="return-available">
+                        Return available
+                      </small>
+                    )}
+                  </td>
                   <td>
                     <a
                       className="text-button"
@@ -200,13 +207,11 @@ export function Orders() {
 }
 
 export function Order({ id }) {
-  const { user, allProducts: products, requestReturn } = useStore();
-  const [returnOpen, setReturnOpen] = useState(false);
+  const { user, allProducts: products } = useStore();
   const { data, loading, error, reload } = useApiResource(
     `/orders/${encodeURIComponent(id)}`,
     user?.id,
   );
-  const [actionError, setActionError] = useState('');
   const order = data;
   if (loading)
     return (
@@ -230,7 +235,6 @@ export function Order({ id }) {
         />
       </AccountShell>
     );
-  const eligible = returnEligible(order);
   return (
     <AccountShell active="Orders">
       <a className="text-button" href="#/orders">
@@ -261,7 +265,6 @@ export function Order({ id }) {
           ))}
         </div>
       )}
-      {actionError && <Notice error>{actionError}</Notice>}
       <div className="panel">
         <h2>Items</h2>
         {order.items.map((item) => {
@@ -300,72 +303,17 @@ export function Order({ id }) {
           <p className="muted">Tracking ID: {order.tracking}</p>
         )}
       </div>
-      <OrderActions order={order} reload={reload}>
-        {eligible && !order.returnRequest && (
-          <Button secondary onClick={() => setReturnOpen(!returnOpen)}>
-            Request a return
-          </Button>
-        )}
-      </OrderActions>
-      {returnOpen && eligible && !order.returnRequest && (
-        <form
-          className="panel form-stack"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const data = new FormData(form);
-            const selected = Object.fromEntries(
-              order.items
-                .filter((item) => data.has(item.id))
-                .map((item) => [item.id, Number(data.get(`${item.id}-qty`))]),
-            );
-            if (await requestReturn(id, selected)) {
-              setReturnOpen(false);
-              setActionError('');
-              reload();
-            } else {
-              setActionError(
-                'The return request could not be submitted. Please try again.',
-              );
-              form.querySelector('input[type="checkbox"]')?.focus();
-            }
-          }}
-        >
-          <h2>Select items to return</h2>
-          <p className="muted">
-            Delivered items can be returned within 30 days of purchase.
-          </p>
-          {order.items.map((item) => (
-            <div className="return-choice" key={item.id}>
-              <label>
-                <input type="checkbox" name={item.id} defaultChecked />{' '}
-                {item.name ||
-                  products.find((p) => p.id === item.id)?.name ||
-                  item.id}
-              </label>
-              <label>
-                Quantity{' '}
-                <select name={`${item.id}-qty`}>
-                  {Array.from({ length: item.qty }, (_, index) => (
-                    <option key={index} value={index + 1}>
-                      {index + 1}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          ))}
-          <Button type="submit">Submit return request</Button>
-        </form>
-      )}
+      <OrderActions order={order} reload={reload} />
       {order.returnRequest && (
         <div className="panel return-status">
           <p className="eyebrow">Return {order.returnRequest.id}</p>
           <h2>{order.returnRequest.status}</h2>
-          <p>
-            Send the selected items back to the store. Your request will be
-            reviewed after receipt.
-          </p>
+          {order.returnRequest.status === 'Awaiting item' && (
+            <p>Send the selected items back to the store for review.</p>
+          )}
+          {order.returnRequest.status === 'Received' && (
+            <p>The store received your items and will review your request.</p>
+          )}
           <ul>
             {order.returnRequest.items.map((item) => (
               <li key={item.id}>
@@ -376,7 +324,12 @@ export function Order({ id }) {
               </li>
             ))}
           </ul>
-          <strong>Refund amount: {money(order.returnRequest.amount)}</strong>
+          <strong>
+            {order.returnRequest.status === 'Approved'
+              ? 'Refund amount'
+              : 'Requested amount'}
+            : {money(order.returnRequest.amount)}
+          </strong>
           {order.returnRequest.reason && (
             <p>Reason: {order.returnRequest.reason}</p>
           )}
@@ -387,9 +340,7 @@ export function Order({ id }) {
             </p>
           )}
           <p className="muted">
-            Original amount paid, including any discount. Approved returns
-            record a demo refund and in-app notification; no real payment or
-            email is sent.
+            Based on the price paid at checkout, including discounts.
           </p>
         </div>
       )}
