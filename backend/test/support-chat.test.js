@@ -162,6 +162,73 @@ test('guest history, sending and streaming are isolated to the guest and assigne
   );
 });
 
+test('history batches and the live stream share a cursor without skipping messages', async (t) => {
+  const { db, client } = await fixture(t);
+  const customer = await client(buyer);
+  const id = await start(customer);
+  const history = `${path}/${id}/messages`;
+  await db.query(
+    `INSERT INTO support_messages(conversation_id, sender_kind, client_key, body)
+     SELECT $1, 'customer', 'message-' || n, 'Message ' || n
+     FROM generate_series(1, 101) AS n ORDER BY n`,
+    [id],
+  );
+
+  const first = await customer(history);
+  assert.equal(first.status, 200);
+  const firstPage = await first.json();
+  assert.equal(firstPage.hasMore, true);
+  assert.deepEqual(
+    firstPage.messages.map((message) => message.body),
+    Array.from({ length: 100 }, (_, index) => `Message ${index + 1}`),
+  );
+  assert.equal(firstPage.nextCursor, firstPage.messages.at(-1).id);
+
+  const second = await customer(`${history}?after=${firstPage.nextCursor}`);
+  assert.equal(second.status, 200);
+  const secondPage = await second.json();
+  assert.equal(secondPage.hasMore, false);
+  assert.deepEqual(
+    secondPage.messages.map((message) => message.body),
+    ['Message 101'],
+  );
+  assert.equal(secondPage.nextCursor, secondPage.messages[0].id);
+
+  const stream = messages(
+    await customer(`${path}/${id}/events?after=${secondPage.nextCursor}`),
+  );
+  try {
+    const sent = await send(customer, id, 'new', 'Live message');
+    assert.equal(sent.status, 201);
+    assert.deepEqual((await stream.next()).value, await sent.json());
+  } finally {
+    await stream.return();
+  }
+});
+
+test('logging out ends an already open support stream', async (t) => {
+  const { db, client } = await fixture(t);
+  const customer = await client(buyer);
+  const assigned = await client(agent);
+  const id = await start(customer);
+  await db.tx((c) => claimConversation(c, agent, id));
+  const events = `${path}/${id}/events`;
+  const stream = messages(await customer(events));
+
+  try {
+    const logout = await customer('/api/auth/logout', { method: 'POST' });
+    assert.equal(logout.status, 200);
+    await logout.json();
+    const sent = await send(assigned, id, 'after-logout', 'Agent reply');
+    assert.equal(sent.status, 201);
+    await sent.json();
+    assert.equal((await stream.next()).done, true);
+    assert.equal((await customer(events)).status, 404);
+  } finally {
+    await stream.return();
+  }
+});
+
 test('concurrent send retries deduplicate and closing a chat blocks new sends', async (t) => {
   const { db, client } = await fixture(t);
   const customer = await client(buyer);
