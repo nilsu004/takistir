@@ -87,3 +87,19 @@ export async function customerContext(c, user, conversationId) {
     })),
   };
 }
+
+// The open chats this agent has claimed, oldest first.
+// customerName is null for guests.
+export async function agentConversations(c, user) {
+  if (user?.role !== 'support-agent')
+    fail(user ? 403 : 401, 'Support Agent access is required.');
+  const { rows } = await c.query(
+    `SELECT s.id, s.created_at AS "createdAt", u.name AS "customerName"
+     FROM support_conversations s
+     LEFT JOIN users u ON u.id = s.customer_id
+     WHERE s.agent_id = $1 AND s.status = 'active'
+     ORDER BY s.created_at, s.id`,
+    [user.id],
+  );
+  return rows;
+}

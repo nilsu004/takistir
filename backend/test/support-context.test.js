@@ -6,8 +6,9 @@ import { buyer, salesperson, anotherUser, buy } from './order-fixtures.js';
 import {
   createConversation,
   claimConversation,
+  closeConversation,
 } from '../src/support-storage.js';
-import { customerContext } from '../src/support-context.js';
+import { agentConversations, customerContext } from '../src/support-context.js';
 after(stopServer);
 
 // SCRUM-99 tests
@@ -109,4 +110,43 @@ test('an unclaimed chat has no context yet', async (t) => {
   const { db } = await freshDb(t);
   const id = await db.tx((c) => createConversation(c, { user: buyer }));
   await assert.rejects(context(db, agent, id), { status: 404 });
+});
+
+test('an agent lists only the open chats they claimed', async (t) => {
+  const { db, id } = await claimedChat(t);
+  const otherAgent = await anotherUser(db, 'LIST-AGENT', 'support-agent');
+  const guestChat = await db.tx((c) => createConversation(c, guest));
+  await db.tx((c) => claimConversation(c, otherAgent, guestChat));
+  // Nobody has claimed this one.
+  await db.tx((c) => createConversation(c, { user: buyer }));
+
+  const mine = await agentConversations(db, agent);
+  assert.deepEqual(
+    mine.map((chat) => chat.id),
+    [id],
+  );
+  const customerName = (
+    await db.query('SELECT name FROM users WHERE id = $1', [buyer.id])
+  ).rows[0].name;
+  assert.equal(mine[0].customerName, customerName);
+
+  const others = await agentConversations(db, otherAgent);
+  assert.deepEqual(
+    others.map((chat) => chat.id),
+    [guestChat],
+  );
+  assert.equal(others[0].customerName, null);
+});
+
+test('a closed chat leaves the agent list', async (t) => {
+  const { db, id } = await claimedChat(t);
+  await db.tx((c) => closeConversation(c, { user: agent }, id));
+  assert.deepEqual(await agentConversations(db, agent), []);
+});
+
+test('only support agents can list claimed chats', async (t) => {
+  const { db } = await freshDb(t);
+  await assert.rejects(agentConversations(db, buyer), { status: 403 });
+  await assert.rejects(agentConversations(db, salesperson), { status: 403 });
+  await assert.rejects(agentConversations(db, null), { status: 401 });
 });
