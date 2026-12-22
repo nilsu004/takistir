@@ -5,6 +5,7 @@ import { useApiResource } from '../use-api-resource.js';
 import { ordersPath } from '../orders/orders-client.js';
 import { displayDate, money } from '../data.js';
 import { orderStatuses, productImages } from './model.js';
+import { LookCollections } from './LookEditor.jsx';
 import './manager.css';
 
 const tabs = [
@@ -13,6 +14,7 @@ const tabs = [
   'Orders & deliveries',
   'Review moderation',
   'Seasonal Picks',
+  'Look Collections',
 ];
 const blankProduct = {
   id: '',
@@ -26,6 +28,7 @@ const blankProduct = {
   distributor: '',
   material: '',
   image: 'necklace-card.svg',
+  cost: null,
 };
 
 export default function ProductManager() {
@@ -110,6 +113,7 @@ export default function ProductManager() {
         {tab === tabs[2] && <Deliveries />}
         {tab === tabs[3] && <Reviews />}
         {tab === tabs[4] && <SeasonalPicksEditor />}
+        {tab === tabs[5] && <LookCollections products={products} />}
       </fieldset>
     </main>
   );
@@ -378,14 +382,19 @@ function ProductForm({ product, onClose }) {
       <h2>{product ? 'Edit product' : 'A new addition'}</h2>
       <p className="muted">
         All marked fields are required. New products await Sales Manager pricing
-        before purchase.
+        before purchase. Leave the unit cost blank to use 50% of the sale price
+        in profit/loss reports.
       </p>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           const values = Object.fromEntries(new FormData(e.currentTarget));
           const result = await saveProduct(
-            { ...values, stock: Number(values.stock) },
+            {
+              ...values,
+              stock: Number(values.stock),
+              cost: values.cost === '' ? null : Number(values.cost),
+            },
             product?.id,
           );
           setError(result);
@@ -433,6 +442,16 @@ function ProductForm({ product, onClose }) {
             max="1000000"
             step="1"
             required
+          />
+          <Field
+            label="Unit cost (optional)"
+            name="cost"
+            type="number"
+            defaultValue={draft.cost ?? ''}
+            min="0"
+            max="999999999"
+            step="0.01"
+            placeholder="50% of the sale price"
           />
           <label className="field">
             Product image *

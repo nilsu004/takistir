@@ -191,3 +191,10 @@ test('material filters match metals but skip color-only mentions', () => {
   assert.deepEqual(matchingIds('silver'), ['mixed', 'sterling']);
   assert.ok(matchingIds('all').includes('TK-020'));
 });
+
+test('the optional unit cost is blank or a non-negative amount with cents', () => {
+  for (const cost of [undefined, null, 0, 12, 12.5, 999999999])
+    assert.equal(validate({ ...product, cost }), '', String(cost));
+  for (const cost of [-1, 0.001, 1000000000, NaN, Infinity, '5', true])
+    assert.match(validate({ ...product, cost }), /Cost must be blank/);
+});

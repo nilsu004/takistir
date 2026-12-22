@@ -51,12 +51,38 @@ async function fixture(t) {
       (await c('/auth/login', 'POST', { email, password })).status,
       200,
     );
+  // Requirement 11: the Sales Manager sets the price and the Product Manager
+  // enters the unit cost (null = use 50% of the paid price).
   async function pricing(price, cost = null, code = 'TK-001') {
     const r = await sales(`/sales/products/${code}/pricing`, 'PATCH', {
       price,
-      cost,
     });
     assert.equal(r.status, 200);
+    await setCost(cost, code);
+    return r;
+  }
+  async function setCost(cost, code = 'TK-001') {
+    const p = (await manager('/state')).body.state.products.find(
+      (x) => x.id === code,
+    );
+    const fields = [
+      'id',
+      'name',
+      'category',
+      'model',
+      'serial',
+      'description',
+      'warranty',
+      'distributor',
+      'material',
+      'stock',
+      'image',
+    ];
+    const r = await manager(`/manager/products/${code}`, 'PUT', {
+      ...Object.fromEntries(fields.map((k) => [k, p[k]])),
+      cost,
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
     return r;
   }
   async function buy(qty = 1, code = 'TK-001') {
@@ -85,6 +111,7 @@ async function fixture(t) {
     guest,
     client,
     pricing,
+    setCost,
     buy,
     returnFor,
   };
@@ -98,7 +125,6 @@ test('sales role gates pricing, campaigns, financial data and return decisions',
       (
         await c('/sales/products/TK-001/pricing', 'PATCH', {
           price: 10,
-          cost: 0,
         })
       ).status,
       status,
@@ -200,37 +226,47 @@ test('fallback cost is half the discounted paid unit price, rounded once per uni
     0.01,
   );
 });
-test('pricing validates precision, missing values, negative costs and archived products', async (t) => {
+test('pricing validates precision, missing values and archived products; costs belong to the Product Manager', async (t) => {
   const { sales, db } = await fixture(t);
-  for (const body of [
-    { price: -1, cost: 0 },
-    { price: 1.001, cost: 0 },
-    { price: 1, cost: -1 },
-    { price: 1, cost: 0.001 },
-    { price: null, cost: 0 },
-    { price: 1 },
-  ])
+  for (const body of [{ price: -1 }, { price: 1.001 }, { price: null }, {}])
     assert.equal(
       (await sales('/sales/products/TK-001/pricing', 'PATCH', body)).status,
       400,
     );
+  // Requirement 11: a cost sent by the Sales Manager is refused, and the
+  // stored cost does not change.
+  await db.query("UPDATE products SET cost=7 WHERE code='TK-001'");
+  for (const cost of [0, 5, null])
+    assert.equal(
+      (
+        await sales('/sales/products/TK-001/pricing', 'PATCH', {
+          price: 1,
+          cost,
+        })
+      ).status,
+      403,
+    );
   assert.equal(
-    (
-      await sales('/sales/products/missing/pricing', 'PATCH', {
-        price: 1,
-        cost: 0,
-      })
-    ).status,
+    Number(
+      (await db.query("SELECT cost FROM products WHERE code='TK-001'")).rows[0]
+        .cost,
+    ),
+    7,
+  );
+  assert.equal(
+    (await sales('/sales/products/TK-001/pricing', 'PATCH', { price: 1 }))
+      .status,
+    200,
+  );
+  assert.equal(
+    (await sales('/sales/products/missing/pricing', 'PATCH', { price: 1 }))
+      .status,
     404,
   );
   await db.query("UPDATE products SET archived=true WHERE code='TK-001'");
   assert.equal(
-    (
-      await sales('/sales/products/TK-001/pricing', 'PATCH', {
-        price: 1,
-        cost: 0,
-      })
-    ).status,
+    (await sales('/sales/products/TK-001/pricing', 'PATCH', { price: 1 }))
+      .status,
     404,
   );
 });

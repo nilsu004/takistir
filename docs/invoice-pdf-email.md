@@ -71,3 +71,27 @@ PDF with an embedded font that covers Turkish letters, multi-page invoices,
 one email per invoice with the PDF attached, failed sends kept and retried up
 to the limit, two senders at once, the outbox file, choosing SMTP only when
 configured, sending after checkout, and who may download the PDF.
+
+## Refund approval email (SCRUM-94)
+
+Requirement 16 asks that the customer is told, ideally by email, that their
+refund was approved and how much was refunded. When a Sales Manager approves a
+received return, `resolveReturn` adds a row to `refund_emails` in the same
+transaction as the refund, the restock and the in-store notification. After the
+approval is saved, `backend/src/refund-email.js` sends the email with the same
+mail settings and the same retry rules as invoice emails (5 attempts, one email
+per refund, never sent twice). A mail failure never undoes the refund.
+
+The email lists the order, each returned item with the price the customer
+actually paid (a discount at purchase time stays applied after the campaign
+ends) and the refunded total. Without SMTP it is saved as
+`backend/data/outbox/refund-R-….eml`.
+
+```sql
+SELECT return_id, status, attempt_count, sent_at FROM refund_emails ORDER BY updated_at DESC;
+```
+
+`backend/test/refund-email.test.js` covers one queued email per approval (none
+for receiving, rejecting, repeats or a failed approval), the email content and
+discounted price, sending once, retries up to the limit, two senders at once,
+and approval through the API writing the email to the outbox.

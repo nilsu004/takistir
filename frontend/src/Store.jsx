@@ -175,6 +175,7 @@ export function StoreProvider({ children }) {
       'material',
       'stock',
       'image',
+      'cost',
     ];
     const body = Object.fromEntries(fields.map((key) => [key, draft[key]]));
     return (

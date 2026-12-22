@@ -1,0 +1,88 @@
+.look-popup {
+  width: fit-content;
+  max-width: 94vw;
+  max-height: 90dvh;
+  overscroll-behavior: contain;
+  color: var(--wine);
+  background: var(--paper);
+  border: none;
+  text-align: center;
+  padding: clamp(20px, 3vw, 36px) clamp(16px, 3vw, 36px) 0;
+}
+.look-popup::backdrop {
+  background: rgb(35 18 23 / 48%);
+}
+.look-popup .look-close {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+.look-popup .eyebrow {
+  margin: 0 28px;
+  overflow-wrap: anywhere;
+}
+.look-popup h2 {
+  font-size: clamp(32px, 4vw, 48px);
+  margin: 8px 0 24px;
+}
+.look-suggestions {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.look-suggestions article {
+  display: flex;
+  flex-direction: column;
+  width: clamp(148px, 18vw, 205px);
+  min-width: 0;
+}
+.look-suggestions .product-art {
+  aspect-ratio: 1;
+}
+.look-suggestions h3 {
+  font-size: 23px;
+  margin: 12px 0 6px;
+  overflow-wrap: anywhere;
+}
+.look-suggestions p {
+  margin: auto 0 12px;
+}
+.look-suggestions .button {
+  padding: 10px 6px;
+  min-width: 0;
+}
+.look-popup-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--paper);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding: 16px 0;
+}
+.look-popup-actions p {
+  flex-basis: 100%;
+  margin: 0;
+}
+@media (max-width: 800px) {
+  .look-popup {
+    width: min(94vw, 480px);
+  }
+  .look-suggestions {
+    gap: 16px 12px;
+  }
+  .look-suggestions article {
+    width: calc(50% - 6px);
+  }
+  .look-suggestions h3 {
+    font-size: 20px;
+  }
+  .look-popup-actions .button {
+    padding-inline: 14px;
+  }
+}

@@ -10,6 +10,8 @@ import {
 } from './sales.js';
 import express from 'express';
 import { mountSupportChat } from './support-chat.js';
+import { mountSupportAttachments } from './support-attachments.js';
+import { fileURLToPath } from 'node:url';
 import { loadInvoice } from './invoices.js';
 import { renderInvoicePdf } from './invoice-pdf.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -81,6 +83,8 @@ const pgErrors = {
 
 export function createApp({
   db,
+  // SCRUM-94: refund approval emails, started by index.js like invoiceEmails.
+  refundEmails = null,
   allowedOrigins = [
     'http://127.0.0.1:5173',
     'http://localhost:5173',
@@ -89,6 +93,9 @@ export function createApp({
   ],
   // SCRUM-61: started by index.js; tests may leave it out (no email is sent).
   invoiceEmails = null,
+  // SCRUM-103: where support chat attachments are kept and how large they
+  // may be. backend/data/ is ignored by Git.
+  supportAttachments = {},
 } = {}) {
   if (!db) throw new Error('A database is required.');
   // Express 5 forwards rejected promises from async handlers to the error
@@ -106,6 +113,15 @@ export function createApp({
     if (invoiceEmails)
       res.on('finish', () => {
         if (res.statusCode === 200) invoiceEmails.kick();
+      });
+    next();
+  });
+  // SCRUM-94: after a refund approval has committed, send its email. The sales
+  // manager does not wait for it and a mail failure cannot undo the refund.
+  app.post('/api/sales/returns/:id/approve', (_req, res, next) => {
+    if (refundEmails)
+      res.on('finish', () => {
+        if (res.statusCode === 200) refundEmails.kick();
       });
     next();
   });
@@ -154,18 +170,34 @@ export function createApp({
     req.user = await sessionUser(req.sessionHash);
     next();
   });
+  function supportGuestHash(req) {
+    const token = readCookie(req, supportCookieName);
+    return /^[0-9a-f]{64}$/.test(token ?? '') ? tokenHash(token) : null;
+  }
   mountSupportChat(app, {
     db,
     sessionUser,
-    guestHash(req) {
-      const token = readCookie(req, supportCookieName);
-      return /^[0-9a-f]{64}$/.test(token ?? '') ? tokenHash(token) : null;
-    },
+    guestHash: supportGuestHash,
     issueGuestCookie(res) {
       const token = randomBytes(32).toString('hex');
       res.cookie(supportCookieName, token, cookieOptions);
       return tokenHash(token);
     },
+  });
+  mountSupportAttachments(app, {
+    db,
+    principalFor: (req) => ({
+      user: req.user,
+      guestTokenHash: supportGuestHash(req),
+    }),
+    dir:
+      supportAttachments.dir ??
+      fileURLToPath(new URL('../data/support-attachments', import.meta.url)),
+    maxBytes:
+      supportAttachments.maxBytes ??
+      (process.env.SUPPORT_ATTACHMENT_MAX_BYTES
+        ? Number(process.env.SUPPORT_ATTACHMENT_MAX_BYTES)
+        : undefined),
   });
   // The state is read in one REPEATABLE READ snapshot so all lists agree.
   const snapshot = (user) => db.tx((c) => view(c, user), { readOnly: true });
