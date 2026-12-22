@@ -238,6 +238,34 @@ test('stock ledger: seed stock − bought + cancelled + approved returns', async
   assert.deepEqual(await problems(db), []);
 });
 
+test('discounts set by the sales manager pass the consistency checks', async (t) => {
+  const { db, sales } = await store(t);
+  const price = await sales('/sales/products/TK-001/pricing', 'PATCH', {
+    price: 99.99,
+  });
+  assert.equal(price.status, 200);
+
+  const expected = [
+    [15, 84.99],
+    [50, 50],
+    [100, 0],
+    [0, 99.99],
+  ];
+  for (const [percent, salePrice] of expected) {
+    const r = await sales('/sales/discounts', 'POST', {
+      ids: ['TK-001'],
+      percent,
+      key: randomUUID(),
+    });
+    assert.equal(r.status, 200);
+    const { rows } = await db.query(
+      "SELECT price FROM products WHERE code = 'TK-001'",
+    );
+    assert.equal(rows[0].price, salePrice);
+    assert.deepEqual(await problems(db), []);
+  }
+});
+
 test('each consistency check reports the broken row it is meant to catch', async (t) => {
   const { db } = await freshDb(t);
   const [{ id: productId }] = (
@@ -319,10 +347,16 @@ test('each consistency check reports the broken row it is meant to catch', async
          VALUES ('RV-X', $1, 'CU-001', 'Deniz', 5, 'Great', 'Approved')`,
         [productId],
       ),
-    price_above_list_price: (c) =>
-      c.query('UPDATE products SET price = list_price + 1 WHERE id = $1', [
-        productId,
-      ]),
+    price_does_not_match_discount: (c) =>
+      c.query(
+        'UPDATE products SET list_price = 100, price = 95, discount_percent = 20 WHERE id = $1',
+        [productId],
+      ),
+    discount_without_list_price: (c) =>
+      c.query(
+        'UPDATE products SET list_price = NULL, price = NULL, discount_percent = 20 WHERE id = $1',
+        [productId],
+      ),
   };
 
   const checkNames = [...checkSql.matchAll(/'([a-z_]+)'(?: AS check_name)?,/g)]
