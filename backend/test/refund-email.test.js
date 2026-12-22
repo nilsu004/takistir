@@ -99,6 +99,24 @@ test('a failed approval queues no email', async (t) => {
   assert.deepEqual(await emails(db), []);
 });
 
+test('the email keeps the purchased product name after a rename and removal', async (t) => {
+  const { db } = await freshDb(t);
+  const { id } = await approved(db);
+  const { rows } = await db.query(
+    "SELECT name FROM products WHERE code='TK-001'",
+  );
+  const oldName = rows[0].name;
+  await db.query(
+    "UPDATE products SET name='Renamed product', archived=TRUE WHERE code='TK-001'",
+  );
+
+  const refund = await db.tx((c) => loadRefund(c, id));
+  assert.equal(refund.items.length, 2);
+  const { text } = refundEmail(refund);
+  assert(text.includes(oldName));
+  assert(!text.includes('Renamed product'));
+});
+
 test('the email names the order, items and the discounted price actually paid', async (t) => {
   const { db } = await freshDb(t);
   // A 20 % campaign price at purchase time ...
