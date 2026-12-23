@@ -96,10 +96,21 @@ WHERE rv.customer_id IS NOT NULL
   )
 
 UNION ALL
--- 9. Discounted price never exceeds the list price.
-SELECT 'price_above_list_price', p.code,
-       'price ' || p.price || ' > list price ' || p.list_price
+-- 9. The sale price equals the list price minus the discount percentage.
+SELECT 'price_does_not_match_discount', p.code,
+       'price ' || COALESCE(p.price::text, 'none')
+       || ', list price ' || p.list_price
+       || ', discount ' || p.discount_percent || '%'
 FROM products p
-WHERE p.price IS NOT NULL AND p.list_price IS NOT NULL AND p.price > p.list_price
+WHERE p.list_price IS NOT NULL
+  AND p.price IS DISTINCT FROM
+      ROUND(p.list_price * (100 - p.discount_percent) / 100, 2)
+
+UNION ALL
+-- 10. A product without a list price cannot have a discount.
+SELECT 'discount_without_list_price', p.code,
+       'discount ' || p.discount_percent || '%'
+FROM products p
+WHERE p.list_price IS NULL AND p.discount_percent > 0
 
 ORDER BY 1, 2;
