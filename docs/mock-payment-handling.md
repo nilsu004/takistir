@@ -44,7 +44,9 @@ Order of checks: customer account (401/403) → payment details (400) → bank
 decision. A declined attempt is committed in its own transaction before the
 402 response; its amount is calculated from current database prices, never from
 the client. If the items can no longer be bought, the request returns 409 and
-nothing is recorded. An approved payment reuses the existing checkout
+nothing is recorded. Invalid item lists (including duplicate product IDs or
+more than 100 lines) return 400 for either bank decision and create no payment
+attempt. An approved payment reuses the existing checkout
 (`placeOrder`): order, stock decrease, cart update, payment record and invoice
 are one transaction. A retry of a checkout that already succeeded returns the
 same order.
