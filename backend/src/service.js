@@ -577,6 +577,18 @@ async function existingCheckout(c, user, key) {
   return rows[0]?.id;
 }
 
+export function checkoutProductCodes(items) {
+  if (!Array.isArray(items) || !items.length || items.length > 100)
+    fail(400, 'Your cart must contain 1–100 items.');
+  const ids = new Set();
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string' || ids.has(item.id))
+      fail(400, 'Duplicate or invalid cart item.');
+    ids.add(item.id);
+  }
+  return [...ids];
+}
+
 /**
  * Creates the order, decreases stock and records the successful payment in one
  * transaction. paymentKey is the client's payment attempt key (SCRUM-58);
@@ -587,25 +599,14 @@ export async function placeOrder(c, user, body, { paymentKey } = {}) {
   const key = text(body.key, 'Checkout key', 100);
   const prior = await existingCheckout(c, user, key);
   if (prior) return prior;
-  if (
-    !Array.isArray(body.items) ||
-    !body.items.length ||
-    body.items.length > 100
-  )
-    fail(400, 'Your cart must contain 1–100 items.');
-  const ids = new Set();
-  for (const item of body.items) {
-    if (!item || typeof item.id !== 'string' || ids.has(item.id))
-      fail(400, 'Duplicate or invalid cart item.');
-    ids.add(item.id);
-  }
+  const codes = checkoutProductCodes(body.items);
   // Lock the purchased products. Rows are locked in id order so two checkouts
   // with the same products in a different order cannot deadlock. A competing
   // checkout waits here and then sees the reduced stock.
   const { rows: locked } = await c.query(
     `SELECT id, code, name, image, price, cost, stock_quantity FROM products
      WHERE code = ANY($1) AND NOT archived ORDER BY id FOR UPDATE`,
-    [[...ids]],
+    [codes],
   );
   // The same key may have been committed by a parallel retry while we waited.
   const raced = await existingCheckout(c, user, key);

@@ -1,4 +1,4 @@
-import { fail, text } from './service.js';
+import { checkoutProductCodes, fail, text } from './service.js';
 import { recordMockPayment } from './mock-payments.js';
 
 // SCRUM-58: mock payment handling. A real store would send the card to a
@@ -65,18 +65,15 @@ export function readCard(payment, now = new Date()) {
  */
 export async function recordDeclinedPayment(c, user, body, attemptKey) {
   const checkoutKey = text(body.key, 'Checkout key', 100);
-  const items = Array.isArray(body.items) ? body.items : [];
-  const codes = items
-    .filter((i) => i && typeof i.id === 'string')
-    .map((i) => i.id);
+  const codes = checkoutProductCodes(body.items);
   const { rows } = await c.query(
     `SELECT code, price, stock_quantity FROM products
      WHERE code = ANY($1) AND NOT archived`,
     [codes],
   );
   let cents = 0;
-  for (const item of items) {
-    const p = rows.find((r) => r.code === item?.id);
+  for (const item of body.items) {
+    const p = rows.find((r) => r.code === item.id);
     if (
       !p ||
       p.price === null ||
@@ -87,8 +84,6 @@ export async function recordDeclinedPayment(c, user, body, attemptKey) {
       fail(409, 'Stock or availability changed. Please review your cart.');
     cents += Math.round(p.price * 100) * item.qty;
   }
-  if (!items.length || items.length > 100)
-    fail(400, 'Your cart must contain 1–100 items.');
   return recordMockPayment(c, {
     customerId: user.id,
     checkoutKey,
