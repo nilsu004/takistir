@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { freshDb, stopServer } from './postgres.js';
 import { salesWorkspace } from '../src/sales.js';
-import { seedCosts } from '../src/seed-costs.js';
 
 after(stopServer);
 
@@ -17,9 +16,6 @@ function readFile(path) {
 const invoicesSql = readFile('../db/queries/sales_invoices.sql');
 const dailySql = readFile('../db/queries/sales_daily_profit.sql');
 const costsSql = readFile('../db/queries/product_costs.sql');
-const costMigration = readFile(
-  '../db/migrations/019_add_demo_product_costs.sql',
-);
 
 // 2. The demo database has 3 orders in October 2026:
 //    TK-0988  2026-10-15  product TK-002  price  890  cost 360
@@ -62,37 +58,6 @@ test('demo products have costs, bracelets use the 50% rule', async (t) => {
   assert.equal(bracelet.cost, null);
   assert.equal(Number(bracelet.effective_cost), 595);
   assert.equal(bracelet.cost_source, 'default 50%');
-});
-
-test('migration 019 and seed-costs.js have the same costs', () => {
-  // Every product code in seed-costs.js must be in the migration
-  // with the same number, for example ('TK-001', 500.00).
-  const codes = Object.keys(seedCosts);
-  for (const code of codes) {
-    const text = "('" + code + "', " + seedCosts[code].toFixed(2) + ')';
-    assert.ok(costMigration.includes(text), 'missing in migration: ' + text);
-  }
-  // The migration has 20 products, the same as seed-costs.js.
-  assert.equal(codes.length, 20);
-  assert.equal(costMigration.split("('TK-").length - 1, 20);
-});
-
-test('migration 019 only fills empty costs', async (t) => {
-  const { db } = await freshDb(t);
-
-  // Make it look like an old database:
-  // TK-001 has no cost yet, and the manager set TK-002 to 0.
-  await db.query("UPDATE products SET cost = NULL WHERE code = 'TK-001'");
-  await db.query("UPDATE products SET cost = 0 WHERE code = 'TK-002'");
-
-  await db.query(costMigration);
-
-  const necklace = await getProductCost(db, 'TK-001');
-  const earrings = await getProductCost(db, 'TK-002');
-  const bracelet = await getProductCost(db, 'TK-022');
-  assert.equal(Number(necklace.cost), 500); // filled
-  assert.equal(Number(earrings.cost), 0); // kept, not changed
-  assert.equal(bracelet.cost, null); // still uses the 50% rule
 });
 
 test('orders keep the cost from the sale time', async (t) => {

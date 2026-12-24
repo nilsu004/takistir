@@ -117,7 +117,8 @@ Rules (the same as `salesWorkspace()` in `backend/src/sales.js`):
    `profit = gross - refunds - cost + returned_cost`.
 
 Demo costs live in `backend/src/seed-costs.js` (backend only, so customers never
-receive them) and in migration `019_add_demo_product_costs.sql` for older
-databases. TK-021..TK-023 have no cost on purpose to show the 50% rule.
+receive them). Only the development seed uses them; there is no migration, so
+existing products are never changed. To get them in an older local database,
+reset it. TK-021..TK-023 have no cost on purpose to show the 50% rule.
 `backend/test/sales-report-query.test.js` runs these files and checks them
 against the Sales Manager report.
