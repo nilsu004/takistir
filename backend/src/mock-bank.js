@@ -6,7 +6,8 @@ import { recordMockPayment } from './mock-payments.js';
 // Card verification and limits are out of scope (requirement 15), so the bank
 // only checks the format and declines one documented test card.
 //
-// The card number and security code are never stored, logged or returned.
+// The card number, expiry date and security code are never stored, logged or
+// returned. A paid order keeps only the last four digits (SCRUM-150).
 // Only the outcome (succeeded/failed) and the server-calculated amount are
 // recorded in mock_payment_attempts.
 
@@ -30,8 +31,8 @@ function luhn(digits) {
 
 /**
  * Validates the payment details sent with an order.
- * Returns only what the server may keep: the attempt key and the decision
- * input. Error messages never repeat the card number or the security code.
+ * Returns only what the server may keep: the attempt key, the decision and the
+ * last four digits. Error messages never repeat the card number or the security code.
  */
 export function readCard(payment, now = new Date()) {
   if (!payment || typeof payment !== 'object' || Array.isArray(payment))
@@ -54,7 +55,11 @@ export function readCard(payment, now = new Date()) {
   if (endOfMonth <= now.getTime()) fail(400, 'This card has expired.');
   if (typeof payment.cvc !== 'string' || !/^\d{3,4}$/.test(payment.cvc))
     fail(400, 'Enter the 3 or 4 digit security code.');
-  return { key, approved: number !== DECLINED_TEST_CARD };
+  return {
+    key,
+    approved: number !== DECLINED_TEST_CARD,
+    last4: number.slice(-4),
+  };
 }
 
 /**

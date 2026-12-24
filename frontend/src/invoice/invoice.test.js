@@ -49,6 +49,16 @@ test('invoice renders the API snapshot and stored total rather than the current 
   assert.ok(!html.includes('Current name'));
   assert.ok(html.includes('This invoice was also emailed to'));
 });
+test('invoice shows the last four card digits only when the order has them', () => {
+  assert.match(
+    render({ data: { ...invoice, cardLast4: '0042' } }),
+    /Paid with card \*\*\*\* 0042/,
+  );
+  assert.doesNotMatch(
+    render({ data: { ...invoice, cardLast4: null } }),
+    /Paid with card/,
+  );
+});
 test('invoice links to an encoded PDF download endpoint', () => {
   const html = renderToStaticMarkup(
     createElement(InvoiceDocument, { id: 'TK/42', user, data: invoice }),

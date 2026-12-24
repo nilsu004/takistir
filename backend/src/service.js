@@ -591,10 +591,16 @@ export function checkoutProductCodes(items) {
 
 /**
  * Creates the order, decreases stock and records the successful payment in one
- * transaction. paymentKey is the client's payment attempt key (SCRUM-58);
- * callers inside the server may leave it out.
+ * transaction. paymentKey is the client's payment attempt key (SCRUM-58) and
+ * cardLast4 the last four digits of the validated card (SCRUM-150); callers
+ * inside the server may leave them out.
  */
-export async function placeOrder(c, user, body, { paymentKey } = {}) {
+export async function placeOrder(
+  c,
+  user,
+  body,
+  { paymentKey, cardLast4 = null } = {},
+) {
   customer(user);
   const key = text(body.key, 'Checkout key', 100);
   const prior = await existingCheckout(c, user, key);
@@ -643,9 +649,10 @@ export async function placeOrder(c, user, body, { paymentKey } = {}) {
       .n;
     const { rows } = await c.query(
       `INSERT INTO orders
-         (id, customer_id, delivery_id, delivery_address, checkout_key, delivery_phone)
-       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id`,
-      [`TK-${n}`, user.id, `DL-TK-${n}`, line, key, phone],
+         (id, customer_id, delivery_id, delivery_address, checkout_key,
+          delivery_phone, card_last4)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`,
+      [`TK-${n}`, user.id, `DL-TK-${n}`, line, key, phone, cardLast4],
     );
     id = rows[0]?.id;
     if (!id) {

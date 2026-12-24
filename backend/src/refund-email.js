@@ -17,7 +17,7 @@ export async function loadRefund(c, returnId) {
     await c.query(
       `SELECT f.return_id AS "returnId", f.amount, f.approved_at AS "approvedAt",
               r.order_id AS "orderId", u.name AS "customerName",
-              u.email AS "customerEmail"
+              u.email AS "customerEmail", o.card_last4 AS "cardLast4"
        FROM refunds f
        JOIN return_requests r ON r.id = f.return_id
        JOIN orders o ON o.id = r.order_id
@@ -40,6 +40,8 @@ export async function loadRefund(c, returnId) {
 }
 
 export function refundEmail(refund) {
+  // Orders placed before SCRUM-150 have no card digits.
+  const card = refund.cardLast4 ? ` (**** ${refund.cardLast4})` : '';
   return {
     to: refund.customerEmail,
     subject: `Takıştır refund approved for order ${refund.orderId}`,
@@ -56,8 +58,8 @@ export function refundEmail(refund) {
         (i) => `- ${i.quantity} × ${i.name}: ${money(i.unitPrice)} each`,
       ),
       '',
-      'The amount is refunded to the card you paid with. This is a demo store,',
-      'so no real money is moved.',
+      `The amount is refunded to the card you paid with${card}.`,
+      'This is a demo store, so no real money is moved.',
       '',
       'Takıştır',
     ].join('\n'),
