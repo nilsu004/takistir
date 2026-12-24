@@ -2,8 +2,36 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, Field, Notice, Summary } from '../components.jsx';
 import { money, navigate } from '../data.js';
 import { useStore } from '../Store.jsx';
-import { cartQuote, sameQuote, validateAddress } from './model.js';
+import {
+  cartQuote,
+  cursorAfterDigits,
+  formatCardNumber,
+  formatExpiry,
+  sameQuote,
+  validateAddress,
+} from './model.js';
 import './checkout.css';
+
+/** Formats a card field in place and keeps the cursor where it was. */
+function formatInput(format) {
+  return ({ target, nativeEvent }) => {
+    const action = nativeEvent.inputType ?? '';
+    const cursor = target.selectionStart;
+    const atEnd = cursor === target.value.length;
+    const digits = target.value.slice(0, cursor).replace(/\D/g, '').length;
+    target.value = format(target.value, action.startsWith('delete'));
+    const position = atEnd
+      ? target.value.length
+      : cursorAfterDigits(
+          target.value,
+          digits,
+          action !== 'deleteContentBackward',
+        );
+    target.setSelectionRange(position, position);
+  };
+}
+const onCardNumberChange = formatInput(formatCardNumber);
+const onExpiryChange = formatInput(formatExpiry);
 
 export function Checkout({ step }) {
   const {
@@ -261,19 +289,21 @@ export function Checkout({ step }) {
                   autoComplete="off"
                   placeholder="4242 4242 4242 4242"
                   pattern="[0-9 \-]{13,37}"
-                  title="Use a sample card number with 13–19 digits. Spaces and dashes are allowed."
+                  title="Use a sample card number with 13–19 digits."
                   maxLength={37}
+                  onChange={onCardNumberChange}
                   required
                 />
                 <div className="form-row">
                   <Field
                     label="Expiry date"
                     name="expiry"
-                    placeholder="MM / YY"
+                    placeholder="MM/YY"
                     inputMode="numeric"
                     autoComplete="off"
                     pattern="(0[1-9]|1[0-2])\s*/\s*[0-9]{2}"
-                    title="Enter an expiry date in MM / YY format."
+                    title="Enter an expiry date in MM/YY format."
+                    onChange={onExpiryChange}
                     required
                   />
                   <Field
