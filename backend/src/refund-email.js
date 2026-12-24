@@ -28,13 +28,12 @@ export async function loadRefund(c, returnId) {
   ).rows[0];
   if (!head) throw new Error(`Refund ${returnId} was not found.`);
   const { rows: items } = await c.query(
-    `SELECT p.name, ri.quantity, oi.unit_price AS "unitPrice"
+    `SELECT oi.product_name AS name, ri.quantity, oi.unit_price AS "unitPrice"
      FROM return_request_items ri
      JOIN return_requests r ON r.id = ri.return_id
      JOIN order_items oi ON oi.order_id = r.order_id AND oi.product_id = ri.product_id
-     JOIN products p ON p.id = ri.product_id
      WHERE ri.return_id = $1
-     ORDER BY p.name, ri.product_id`,
+     ORDER BY oi.product_name, ri.product_id`,
     [returnId],
   );
   return { ...head, amount: Number(head.amount), items };
