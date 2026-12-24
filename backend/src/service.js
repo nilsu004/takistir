@@ -5,6 +5,7 @@ import { returnEligible } from '../../shared/order-rules.js';
 import {
   canTransition,
   productIdPattern,
+  stockChangedMessage,
   validateProduct,
 } from '../../shared/catalog-rules.js';
 
@@ -374,6 +375,30 @@ export async function setSeasonalPicks(c, productIds) {
   );
 }
 
+/**
+ * SCRUM-152: returns the stock to store for a Product Manager's change.
+ * `expected` is the stock their screen showed. The product row stays locked
+ * until the transaction ends, so a checkout, cancellation or refund cannot
+ * change the stock between this check and the update.
+ * - Stock not edited: keep the current stock, whatever was sold meanwhile.
+ * - Stock edited, but it is no longer what they saw: 409, nothing is saved.
+ */
+async function reviewedStock(c, id, stock, expected) {
+  const { rows } = await c.query(
+    `SELECT stock_quantity FROM products
+     WHERE code = $1 AND NOT archived FOR UPDATE`,
+    [id],
+  );
+  if (!rows.length) fail(404, 'Product not found.');
+  if (expected === undefined) return stock;
+  if (!Number.isSafeInteger(expected) || expected < 0)
+    fail(400, 'Expected stock must be a non-negative whole number.');
+  const current = rows[0].stock_quantity;
+  if (stock === expected) return current;
+  if (current !== expected) fail(409, stockChangedMessage(current));
+  return stock;
+}
+
 export async function saveProduct(c, body, editingId) {
   const fields = [
     'id',
@@ -423,14 +448,20 @@ export async function saveProduct(c, body, editingId) {
   if (error) fail(400, error);
   const categoryId = categories.find((r) => r.name === draft.category).id;
   if (editingId) {
-    const { rows } = await c.query(
+    const stock = await reviewedStock(
+      c,
+      editingId,
+      draft.stock,
+      body.expectedStock,
+    );
+    await c.query(
       `UPDATE products SET name=$2, category_id=$3, model=$4, serial_number=$5,
          description=$6, warranty_status=$7, distributor=$8, material=$9,
          stock_quantity=$10,
          detail_image = CASE WHEN image = $11 THEN detail_image ELSE NULL END,
          image=$11,
          cost = CASE WHEN $12 THEN $13::numeric ELSE cost END
-       WHERE code = $1 AND NOT archived RETURNING id`,
+       WHERE code = $1 AND NOT archived`,
       [
         editingId,
         draft.name,
@@ -441,13 +472,12 @@ export async function saveProduct(c, body, editingId) {
         draft.warranty,
         draft.distributor,
         draft.material,
-        draft.stock,
+        stock,
         draft.image,
         costGiven,
         draft.cost,
       ],
     );
-    if (!rows.length) fail(404, 'Product not found.');
   } else
     await c.query(
       `INSERT INTO products (code, name, category_id, model, serial_number,
@@ -477,14 +507,14 @@ export async function archiveProduct(c, id) {
   );
   if (!rowCount) fail(404, 'Product not found.');
 }
-export async function setStock(c, id, stock) {
+export async function setStock(c, id, stock, expected) {
   if (!Number.isSafeInteger(stock) || stock < 0 || stock > 1000000)
     fail(400, 'Stock must be a whole number between 0 and 1,000,000.');
-  const { rowCount } = await c.query(
-    'UPDATE products SET stock_quantity = $2 WHERE code = $1 AND NOT archived',
-    [id, stock],
-  );
-  if (!rowCount) fail(404, 'Product not found.');
+  const next = await reviewedStock(c, id, stock, expected);
+  await c.query('UPDATE products SET stock_quantity = $2 WHERE code = $1', [
+    id,
+    next,
+  ]);
 }
 export async function addCategory(c, rawName) {
   const name = text(rawName, 'Category', 60);

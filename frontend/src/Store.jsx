@@ -176,6 +176,7 @@ export function StoreProvider({ children }) {
       'stock',
       'image',
       'cost',
+      'expectedStock',
     ];
     const body = Object.fromEntries(fields.map((key) => [key, draft[key]]));
     return (
@@ -197,12 +198,12 @@ export function StoreProvider({ children }) {
       )
     ).error;
   }
-  async function updateStock(id, stock) {
+  async function updateStock(id, stock, expectedStock) {
     return (
       await mutate(
         `${managerPath}/products/${encodeURIComponent(id)}/stock`,
         'PATCH',
-        { stock },
+        { stock, expectedStock },
         'Stock updated.',
       )
     ).error;

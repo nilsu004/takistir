@@ -96,6 +96,17 @@ export function validateProduct(product, products, categories, editingId) {
   return '';
 }
 
+// SCRUM-152: the API refuses a stock change that is based on an outdated number
+// and answers with the current one. The manager form reads that number back, so
+// the next save is based on the stock the Product Manager has just been shown.
+export function stockChangedMessage(stock) {
+  return `Stock changed to ${stock}. Review it and save again.`;
+}
+export function stockFromMessage(message) {
+  const match = /^Stock changed to (\d+)\./.exec(message ?? '');
+  return match ? Number(match[1]) : null;
+}
+
 export function canTransition(current, next) {
   return (
     orderStatuses.includes(current) &&
