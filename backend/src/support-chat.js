@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { agentConversations, customerContext } from './support-context.js';
 import {
   claimConversation,
+  closeConversation,
   conversation,
   createConversation,
   queuedConversations,
@@ -108,6 +109,14 @@ export function mountSupportChat(
 
   app.post(`${path}/:id/claim`, async (req, res) => {
     await db.tx((c) => claimConversation(c, req.user, req.params.id));
+    res.status(204).end();
+  });
+
+  app.post(`${path}/:id/close`, async (req, res) => {
+    const { user } = req;
+    if (user?.role !== 'support-agent')
+      fail(user ? 403 : 401, 'Support Agent access is required.');
+    await db.tx((c) => closeConversation(c, { user }, req.params.id));
     res.status(204).end();
   });
 
