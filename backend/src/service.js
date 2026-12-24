@@ -637,24 +637,29 @@ export async function placeOrder(c, user, body, { paymentKey } = {}) {
     fail(400, 'Delivery address must contain at most 600 characters.');
   const phone =
     address.phone == null ? null : text(address.phone, 'Delivery phone', 40);
-  for (const item of items)
-    await c.query(
-      'UPDATE products SET stock_quantity = stock_quantity - $2 WHERE id = $1',
-      [item.productId, item.qty],
-    );
   let id;
-  // Skip numbers already used (for example by imported orders).
   while (!id) {
     const n = (await c.query("SELECT nextval('order_number_seq') AS n")).rows[0]
       .n;
     const { rows } = await c.query(
       `INSERT INTO orders
          (id, customer_id, delivery_id, delivery_address, checkout_key, delivery_phone)
-       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING RETURNING id`,
+       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id`,
       [`TK-${n}`, user.id, `DL-TK-${n}`, line, key, phone],
     );
     id = rows[0]?.id;
+    if (!id) {
+      // A retry with different products may race without sharing a product lock.
+      // Otherwise, skip the occupied order number and try the next one.
+      const saved = await existingCheckout(c, user, key);
+      if (saved) return saved;
+    }
   }
+  for (const item of items)
+    await c.query(
+      'UPDATE products SET stock_quantity = stock_quantity - $2 WHERE id = $1',
+      [item.productId, item.qty],
+    );
   for (const [position, item] of items.entries())
     await c.query(
       `INSERT INTO order_items (order_id, product_id, position, product_name,
