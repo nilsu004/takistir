@@ -57,6 +57,8 @@ Catalog/review completion notes, shared-file boundaries and backend handoff: [Sp
 
 [Sales Manager workspace](docs/sales-manager.md): pricing, discounts, invoices, profit/loss and demo refund approval.
 
+Use the [Final Demo API guide](docs/final-demo-api.md) to run the clean-database smoke tests and rehearse the backend flows.
+
 ## Team Docker database (optional)
 
 Local development works without Docker. Use this when you want the shared team database instead of the API's built-in PostgreSQL.

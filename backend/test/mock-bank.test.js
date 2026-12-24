@@ -189,6 +189,35 @@ test('a declined card records one failed attempt and changes nothing else', asyn
   ]);
 });
 
+test('an invalid order item list never records a mock payment regardless of the card decision', async (t) => {
+  const { buyer, stock, attempts, orders } = await setup(t);
+  const payer = await buyer();
+  const beforeStock = await stock('TK-001');
+  const beforeOrders = await orders();
+  for (const payment of [card(), card({ number: DECLINED_CARD })]) {
+    for (const items of [
+      [],
+      [null],
+      [
+        { id: 'TK-001', qty: 1 },
+        { id: 'TK-001', qty: 1 },
+      ],
+      Array.from({ length: 101 }, () => ({ id: 'TK-001', qty: 1 })),
+    ]) {
+      const result = await payer('/orders', 'POST', {
+        key: 'malformed-order',
+        address,
+        items,
+        payment,
+      });
+      assert.equal(result.status, 400, JSON.stringify(result.body));
+    }
+  }
+  assert.deepEqual(await attempts(), []);
+  assert.equal(await stock('TK-001'), beforeStock);
+  assert.equal(await orders(), beforeOrders);
+});
+
 test('after a decline, the same checkout can be paid with another card once', async (t) => {
   const { buyer, stock, attempts } = await setup(t);
   const payer = await buyer();
