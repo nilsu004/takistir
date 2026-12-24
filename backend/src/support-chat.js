@@ -67,9 +67,9 @@ async function sendMessage(c, principal, id, input) {
   }
   if (row.status === 'closed') fail(409, 'This conversation is closed.');
   const { rows } = await c.query(
-    `INSERT INTO support_messages(conversation_id,sender_kind,client_key,body)
-     VALUES ($1,$2,$3,$4) RETURNING ${messageFields}`,
-    [id, senderKind, key, body],
+    `INSERT INTO support_messages(conversation_id,sender_kind,sender_user_id,client_key,body)
+     VALUES ($1,$2,$3,$4,$5) RETURNING ${messageFields}`,
+    [id, senderKind, principal.user?.id ?? null, key, body],
   );
   return { message: rows[0], created: true };
 }
