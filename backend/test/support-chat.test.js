@@ -65,6 +65,104 @@ async function start(client) {
 const send = (client, id, key, body) =>
   client(`${path}/${id}/messages`, { method: 'POST', body: { key, body } });
 
+const claim = (client, id) => client(`${path}/${id}/claim`, { method: 'POST' });
+
+test('the support queue exposes only queued IDs and timestamps to agents', async (t) => {
+  const { db, client } = await fixture(t);
+  const customer = await client(buyer);
+  const guest = await client();
+  const staff = await client(salesperson);
+  const support = await client(agent);
+  const queued = await start(customer);
+  const claimed = await start(guest);
+  assert.equal((await claim(support, claimed)).status, 204);
+
+  const route = `${path}/queue`;
+  assert.equal((await guest(route)).status, 401);
+  assert.equal((await customer(route)).status, 403);
+  assert.equal((await staff(route)).status, 403);
+  const response = await support(route);
+  assert.equal(response.status, 200);
+  const row = (
+    await db.query('SELECT created_at FROM support_conversations WHERE id=$1', [
+      queued,
+    ])
+  ).rows[0];
+  assert.deepEqual(await response.json(), {
+    conversations: [{ id: queued, createdAt: row.created_at.toISOString() }],
+  });
+});
+
+test('concurrent HTTP claims have one winner and retries preserve ownership', async (t) => {
+  const { db, client } = await fixture(t);
+  const customer = await client(buyer);
+  const guest = await client();
+  const secondAgent = await anotherUser(db, 'CLAIM-AGENT', 'support-agent');
+  const agents = await Promise.all([client(agent), client(secondAgent)]);
+  const id = await start(customer);
+  assert.equal((await claim(guest, id)).status, 401);
+  assert.equal((await claim(customer, id)).status, 403);
+  assert.equal((await claim(agents[0], 'invalid')).status, 404);
+
+  const results = await Promise.all(
+    agents.map((support) => claim(support, id)),
+  );
+  assert.deepEqual(results.map(({ status }) => status).sort(), [204, 409]);
+  const winner = agents[results.findIndex(({ status }) => status === 204)];
+  const loser = agents[results.findIndex(({ status }) => status === 409)];
+  assert.equal((await claim(winner, id)).status, 204);
+
+  const assigned = `${path}/assigned`;
+  assert.equal((await customer(assigned)).status, 403);
+  const response = await winner(assigned);
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    (await response.json()).conversations.map((chat) => chat.id),
+    [id],
+  );
+  assert.deepEqual(await (await loser(assigned)).json(), { conversations: [] });
+
+  await db.tx((c) => closeConversation(c, { user: buyer }, id));
+  assert.equal((await claim(winner, id)).status, 409);
+  assert.deepEqual(await (await winner(assigned)).json(), {
+    conversations: [],
+  });
+});
+
+test('only the assigned agent receives customer context and guests have no account data', async (t) => {
+  const { db, client } = await fixture(t);
+  const customer = await client(buyer);
+  const guest = await client();
+  const support = await client(agent);
+  const other = await client(
+    await anotherUser(db, 'CONTEXT-HTTP-AGENT', 'support-agent'),
+  );
+  const customerId = await start(customer);
+  const guestId = await start(guest);
+  const route = `${path}/${customerId}/context`;
+
+  assert.equal((await support(route)).status, 404);
+  assert.equal((await claim(support, customerId)).status, 204);
+  assert.equal((await claim(support, guestId)).status, 204);
+  assert.equal((await guest(route)).status, 401);
+  assert.equal((await customer(route)).status, 403);
+  assert.equal((await other(route)).status, 404);
+  const response = await support(route);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const context = await response.json();
+  assert.equal(context.guest, false);
+  assert.deepEqual(Object.keys(context.profile).sort(), [
+    'address',
+    'email',
+    'name',
+  ]);
+  assert.equal(context.profile.email, 'deniz@example.com');
+  const guestResponse = await support(`${path}/${guestId}/context`);
+  assert.equal(guestResponse.status, 200);
+  assert.deepEqual(await guestResponse.json(), { guest: true });
+});
+
 async function* messages(response) {
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-type'), /^text\/event-stream/);
