@@ -168,10 +168,10 @@ test('history batches and the live stream share a cursor without skipping messag
   const id = await start(customer);
   const history = `${path}/${id}/messages`;
   await db.query(
-    `INSERT INTO support_messages(conversation_id, sender_kind, client_key, body)
-     SELECT $1, 'customer', 'message-' || n, 'Message ' || n
+    `INSERT INTO support_messages(conversation_id, sender_kind, sender_user_id, client_key, body)
+     SELECT $1, 'customer', $2, 'message-' || n, 'Message ' || n
      FROM generate_series(1, 101) AS n ORDER BY n`,
-    [id],
+    [id, buyer.id],
   );
 
   const first = await customer(history);

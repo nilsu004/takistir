@@ -17,7 +17,7 @@ const guest = {
 };
 const migration = readFileSync(
   new URL(
-    '../db/migrations/020_add_support_message_sender.sql',
+    '../db/migrations/019_add_support_message_sender.sql',
     import.meta.url,
   ),
   'utf8',
@@ -61,7 +61,7 @@ test('the sender must be a real user', async (t) => {
   });
 });
 
-test('migration 020 fills the sender of old messages', async (t) => {
+test('migration 019 fills the sender of old messages', async (t) => {
   const { db } = await freshDb(t);
 
   // Go back to the old table without the column.
