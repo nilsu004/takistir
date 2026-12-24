@@ -5,6 +5,9 @@ import { returnEligible } from '../../shared/order-rules.js';
 import {
   canTransition,
   productIdPattern,
+  searchBreaks,
+  searchForms,
+  searchJoiners,
   stockChangedMessage,
   validateProduct,
 } from '../../shared/catalog-rules.js';
@@ -115,6 +118,7 @@ export async function listProducts(c, { category, q, sort }) {
   const orderBy = sort === undefined ? 'p.id' : catalogSort.get(sort);
   if (!orderBy) fail(400, 'Sort must be price-asc, price-desc, or popularity.');
   const pattern = search && `%${search.replace(/[!%_]/g, '!$&')}%`;
+  const { spaced, joined } = searchForms(search ?? '');
   const { rows } = await c.query(
     `SELECT p.*, c.name AS category, ${ratingColumns},
        COALESCE(s.units_sold, 0)::int AS units_sold
@@ -122,9 +126,13 @@ export async function listProducts(c, { category, q, sort }) {
      ${catalogSalesJoin}
      WHERE NOT p.archived AND NOT c.archived
        AND ($1::text IS NULL OR c.name = $1)
-       AND ($2::text IS NULL OR p.name ILIKE $2 ESCAPE '!' OR p.description ILIKE $2 ESCAPE '!')
+       AND ($2::text IS NULL OR EXISTS (
+         SELECT 1 FROM (VALUES (p.name::text), (p.description)) AS f(value)
+         WHERE f.value ILIKE $2 ESCAPE '!'
+            OR ($3 <> '' AND strpos(lower(regexp_replace(f.value, $5, ' ', 'g')), $3) > 0)
+            OR ($4 <> '' AND strpos(lower(regexp_replace(regexp_replace(f.value, $6, '', 'g'), $5, ' ', 'g')), $4) > 0)))
      ORDER BY ${orderBy}`,
-    [categoryName, pattern],
+    [categoryName, pattern, spaced, joined, searchBreaks, searchJoiners],
   );
   return rows.map(publicCatalogProduct);
 }
