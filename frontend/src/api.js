@@ -17,6 +17,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
       'Cannot reach the API. Start both services with npm run dev.',
     );
   }
+  if (response.status === 204) return null;
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
     const error = new Error(
