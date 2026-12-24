@@ -5,7 +5,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createApp } from '../src/app.js';
 import { migrate } from '../src/db.js';
 import { seedDemoData } from '../src/seed.js';
+import { placeOrder } from '../src/service.js';
 import { freshDb, stopServer } from './postgres.js';
+import { buyer } from './order-fixtures.js';
 import { card } from './payment.js';
 
 after(stopServer);
@@ -355,6 +357,64 @@ test('the same checkout sent twice at once creates one order and one stock decre
     "SELECT count(*)::int AS n FROM orders WHERE checkout_key = 'double-click'",
   );
   assert.equal(rows[0].n, 1);
+});
+
+test('concurrent retries with disjoint cart snapshots resolve to one paid checkout', async (t) => {
+  const { db } = await freshDb(t);
+  const products = ['TK-001', 'TK-002'];
+  const key = 'concurrent-cart-snapshots';
+  const inventory = async () =>
+    (
+      await db.query(
+        'SELECT code, stock_quantity FROM products WHERE code = ANY($1) ORDER BY code',
+        [products],
+      )
+    ).rows;
+  const before = await inventory();
+  const bothReady = Promise.withResolvers();
+  let pending = products.length;
+
+  function checkout(code) {
+    return db.tx((c) =>
+      placeOrder(
+        {
+          async query(sql, params) {
+            if (sql.startsWith('INSERT INTO orders')) {
+              // Both requests have checked for a saved order and locked different products.
+              if (--pending === 0) bothReady.resolve();
+              await bothReady.promise;
+            }
+            return c.query(sql, params);
+          },
+        },
+        buyer,
+        { key, address, items: [{ id: code, qty: 1 }] },
+      ),
+    );
+  }
+
+  const [first, second] = await Promise.all(products.map(checkout));
+  assert.equal(first, second);
+  const { rows } = await db.query(
+    `SELECT o.id, p.code, m.outcome, v.order_id AS invoice_order
+     FROM orders o JOIN order_items i ON i.order_id = o.id
+     JOIN products p ON p.id = i.product_id
+     JOIN mock_payment_attempts m ON m.order_id = o.id
+     JOIN invoices v ON v.order_id = o.id
+     WHERE o.customer_id = $1 AND o.checkout_key = $2`,
+    [buyer.id, key],
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, first);
+  assert.equal(rows[0].outcome, 'succeeded');
+  assert.equal(rows[0].invoice_order, first);
+  assert.deepEqual(
+    await inventory(),
+    before.map((row) => ({
+      ...row,
+      stock_quantity: row.stock_quantity - Number(row.code === rows[0].code),
+    })),
+  );
 });
 
 test('new order numbers skip numbers already used', async (t) => {

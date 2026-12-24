@@ -49,7 +49,9 @@ more than 100 lines) return 400 for either bank decision and create no payment
 attempt. An approved payment reuses the existing checkout
 (`placeOrder`): order, stock decrease, cart update, payment record and invoice
 are one transaction. A retry of a checkout that already succeeded returns the
-same order.
+same order, including when simultaneous requests carry different cart snapshots.
+Only the snapshot that created the order consumes stock. Use a new checkout
+key for a different purchase.
 
 ## Card data
 
