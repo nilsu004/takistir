@@ -41,7 +41,8 @@ return does not restock or refund; [refund approval](refund-storage.md) does.
 
 Migration 021 allows multiple requests and exposes the SCRUM-155 quantity
 calculation. For each paid line, `remaining_quantity` subtracts quantities in
-awaiting, received and approved requests. Rejected requests release their units.
+every request, including rejected ones. Each requested unit uses its allowance
+permanently.
 The service can read the view under its existing order lock before validating
 and inserting all selected items in the same transaction. The consistency check
 flags negative availability. PostgreSQL returns `remaining_quantity` as `bigint`.

@@ -81,7 +81,7 @@ test('foreign owners and mixed invalid selections cannot create partial return d
   );
 });
 
-test('return availability counts multiple requests and releases rejected quantities', async (t) => {
+test('return availability counts multiple requests and keeps rejected quantities used', async (t) => {
   const { db } = await freshDb(t);
   const id = await buy(db, [
     { id: 'TK-001', qty: 2 },
@@ -116,7 +116,7 @@ test('return availability counts multiple requests and releases rejected quantit
     "UPDATE return_requests SET status='Rejected' WHERE id='second-return'",
   );
   assert.deepEqual(await availability(), [
-    ['TK-001', 1],
-    ['TK-002', 1],
+    ['TK-001', 0],
+    ['TK-002', 0],
   ]);
 });

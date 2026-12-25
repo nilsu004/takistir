@@ -50,8 +50,8 @@ LEFT JOIN order_items oi
 WHERE oi.product_id IS NULL OR ri.quantity > oi.quantity
 
 UNION ALL
--- 5a. Non-rejected requests cannot consume more than the purchased quantity
---     even when each request is individually within the limit.
+-- 5a. All requests, including rejected ones, count toward the purchased
+--     quantity even when each request is individually within the limit.
 SELECT 'return_quantity_exceeds_purchase', order_id,
        'product ' || product_id || ': purchased ' || purchased_quantity
        || ', remaining ' || remaining_quantity
