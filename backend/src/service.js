@@ -26,6 +26,12 @@ export function text(value, label, max = 160) {
     fail(400, `${label} is required (maximum ${max} characters).`);
   return value.trim();
 }
+// SCRUM-154: a tax ID is optional; users.tax_id and invoices.tax_id hold 40.
+export function taxIdText(value) {
+  if (typeof value !== 'string' || value.trim().length > 40)
+    fail(400, 'Tax ID must contain at most 40 characters.');
+  return value.trim();
+}
 export function customer(user) {
   if (user?.role !== 'customer')
     fail(user ? 403 : 401, 'A customer account is required.');
@@ -857,10 +863,17 @@ export async function updateProfile(c, user, body) {
   if (taken.rowCount) fail(409, 'This email is already registered.');
   if (typeof body.home !== 'string' || body.home.length > 500)
     fail(400, 'Home address must contain at most 500 characters.');
+  // Leaving taxId out keeps the saved one. Staff accounts have no tax ID.
+  const taxId =
+    body.taxId === undefined || user.role !== 'customer'
+      ? null
+      : taxIdText(body.taxId);
   const { rows } = await c.query(
-    `UPDATE users SET name = $2, email = $3, home_address = $4 WHERE id = $1
+    `UPDATE users SET name = $2, email = $3, home_address = $4,
+       tax_id = COALESCE($5, tax_id)
+     WHERE id = $1
      RETURNING ${USER_COLUMNS}`,
-    [user.id, name, email, body.home.trim()],
+    [user.id, name, email, body.home.trim(), taxId],
   );
   return publicUser(rows[0]);
 }

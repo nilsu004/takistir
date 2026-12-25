@@ -21,14 +21,21 @@ export function Login({ register = false, next = '/account' }) {
       active.current = false;
     };
   }, []);
-  async function signIn(email, password, name, confirmation, home) {
+  async function signIn(email, password, name, confirmation, home, taxId) {
     if (inFlight.current || busy) return;
     inFlight.current = true;
     setSubmitting(true);
     setError('');
     setErrors({});
     try {
-      const result = await login(email, password, name, confirmation, home);
+      const result = await login(
+        email,
+        password,
+        name,
+        confirmation,
+        home,
+        taxId,
+      );
       if (!active.current) return;
       if (result.error) {
         setError(result.error);
@@ -51,9 +58,14 @@ export function Login({ register = false, next = '/account' }) {
   }
   const waiting = busy || submitting;
   useEffect(() => {
-    const field = ['name', 'email', 'password', 'confirmation', 'home'].find(
-      (name) => errors[name],
-    );
+    const field = [
+      'name',
+      'email',
+      'password',
+      'confirmation',
+      'home',
+      'taxId',
+    ].find((name) => errors[name]);
     if (!waiting && field) form.current?.elements.namedItem(field)?.focus();
   }, [errors, waiting]);
   const feedback = (name) => ({
@@ -114,6 +126,7 @@ export function Login({ register = false, next = '/account' }) {
                   register ? data.get('name') : undefined,
                   register ? data.get('confirmation') : undefined,
                   register ? data.get('home') : undefined,
+                  register ? data.get('taxId') : undefined,
                 );
               }}
               onChange={() => {
@@ -205,6 +218,18 @@ export function Login({ register = false, next = '/account' }) {
                       {...feedback('home')}
                     />
                     {errorText('home')}
+                  </div>
+                )}
+                {register && (
+                  <div>
+                    <Field
+                      label="Tax ID (optional, shown on your invoices)"
+                      name="taxId"
+                      autoComplete="off"
+                      maxLength={40}
+                      {...feedback('taxId')}
+                    />
+                    {errorText('taxId')}
                   </div>
                 )}
                 <Button type="submit">

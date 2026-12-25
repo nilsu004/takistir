@@ -4,6 +4,7 @@ export function validateCredentials({
   name,
   confirmation,
   home,
+  taxId,
 }) {
   const errors = {};
   const registering = name !== undefined;
@@ -12,6 +13,7 @@ export function validateCredentials({
   password = typeof password === 'string' ? password : '';
   const normalizedName = typeof name === 'string' ? name.trim() : '';
   const normalizedHome = typeof home === 'string' ? home.trim() : '';
+  const normalizedTaxId = typeof taxId === 'string' ? taxId.trim() : '';
   if (
     normalizedEmail.length > 254 ||
     !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
@@ -32,6 +34,8 @@ export function validateCredentials({
       errors.confirmation = 'Passwords do not match.';
     if (!normalizedHome || normalizedHome.length > 500)
       errors.home = 'Enter your home address (maximum 500 characters).';
+    if (normalizedTaxId.length > 40)
+      errors.taxId = 'Use at most 40 characters for your tax ID.';
   }
   return {
     errors,
@@ -39,7 +43,7 @@ export function validateCredentials({
     body: {
       email: normalizedEmail,
       password,
-      ...(registering ? { name: normalizedName } : {}),
+      ...(registering ? { name: normalizedName, taxId: normalizedTaxId } : {}),
     },
   };
 }
@@ -114,7 +118,7 @@ export async function submitCredentials(credentials, mutate) {
     return { error: error.message || 'Unable to sign in. Please try again.' };
   }
   if (result.error) return result;
-  // Registration currently accepts only name/email/password. Save the required
+  // Registration accepts only name/email/password/tax ID. Save the required
   // address through the existing profile API, retaining the registration merge
   // result. A failure here must never be reported as a failed registration.
   if (credentials.name !== undefined) {

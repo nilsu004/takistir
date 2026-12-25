@@ -95,6 +95,17 @@ export function ProfileForm({ user }) {
           </label>
           {feedback('home')}
         </div>
+        {user.role === 'customer' && (
+          <div>
+            <Field
+              label="Tax ID (optional, shown on new invoices)"
+              {...input('taxId')}
+              autoComplete="off"
+              maxLength={40}
+            />
+            {feedback('taxId')}
+          </div>
+        )}
       </fieldset>
       {errors.form && <Notice error>{errors.form}</Notice>}
       <div className="button-row">

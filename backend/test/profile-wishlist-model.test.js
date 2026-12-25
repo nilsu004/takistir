@@ -6,7 +6,7 @@ import { updateProfile, view } from '../src/service.js';
 import { saveWishlist } from '../src/sales.js';
 after(stopServer);
 
-test('profile edits preserve tax ID, password and role; duplicate email rolls back all edits', async (t) => {
+test('profile edits without a tax ID preserve it, the password and role; duplicate email rolls back all edits', async (t) => {
   const { db } = await freshDb(t);
   await anotherUser(db, 'PROFILE-OTHER');
   const original = (
@@ -19,7 +19,6 @@ test('profile edits preserve tax ID, password and role; duplicate email rolls ba
     email: 'NEW@example.com',
     home: 'Ankara',
     role: 'sales-manager',
-    taxId: 'override',
     password: 'override',
   };
   await db.tx((c) => updateProfile(c, buyer, profile));

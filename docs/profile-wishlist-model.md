@@ -12,24 +12,27 @@ erDiagram
     users ||--o{ orders : owns
 ```
 
-| Column                     | Type / default             | Rule                                                      |
-| -------------------------- | -------------------------- | --------------------------------------------------------- |
-| users.id                   | VARCHAR(60)                | Account PK; profile ownership comes from the session      |
-| users.name                 | VARCHAR(160)               | Required nonblank profile name                            |
-| users.email                | VARCHAR(254)               | Required lowercase unique email                           |
-| users.home_address         | VARCHAR(500), empty string | Displayed and editable profile address                    |
-| users.tax_id               | VARCHAR(40), empty string  | Stored customer identifier; no ordinary profile overwrite |
-| users.password_hash        | TEXT                       | Salted scrypt; never returned by publicUser/view          |
-| users.role                 | VARCHAR(30)                | Four-role CHECK; no role change through profile input     |
-| users.created_at           | TIMESTAMPTZ, now()         | Account creation audit                                    |
-| wishlist_items.customer_id | VARCHAR(60)                | FK users, composite PK, cascade on owner deletion         |
-| wishlist_items.product_id  | INTEGER                    | FK products, composite PK, cascade on product deletion    |
+| Column                     | Type / default             | Rule                                                   |
+| -------------------------- | -------------------------- | ------------------------------------------------------ |
+| users.id                   | VARCHAR(60)                | Account PK; profile ownership comes from the session   |
+| users.name                 | VARCHAR(160)               | Required nonblank profile name                         |
+| users.email                | VARCHAR(254)               | Required lowercase unique email                        |
+| users.home_address         | VARCHAR(500), empty string | Displayed and editable profile address                 |
+| users.tax_id               | VARCHAR(40), empty string  | Optional; the customer enters it (SCRUM-154)           |
+| users.password_hash        | TEXT                       | Salted scrypt; never returned by publicUser/view       |
+| users.role                 | VARCHAR(30)                | Four-role CHECK; no role change through profile input  |
+| users.created_at           | TIMESTAMPTZ, now()         | Account creation audit                                 |
+| wishlist_items.customer_id | VARCHAR(60)                | FK users, composite PK, cascade on owner deletion      |
+| wishlist_items.product_id  | INTEGER                    | FK products, composite PK, cascade on product deletion |
 
 `PATCH /api/profile` calls `updateProfile(c, req.user, body)` in a transaction.
-It changes only name, normalized email and home address for that authenticated
-user. Duplicate emails fail with 409 and do not partially change the profile.
-Tax ID, password and role fields in that body are ignored. Profile changes do
-not rewrite historical invoices or delivery addresses.
+It changes only name, normalized email, home address and, for customers, the tax
+ID (`taxId`, at most 40 characters) of that authenticated user. Without `taxId`
+the saved one is kept; an empty string clears it. `POST /api/auth/register` also
+accepts `taxId`. Duplicate emails fail with 409 and do not partially change the
+profile. Password and role fields in that body are ignored. Profile changes do
+not rewrite historical invoices or delivery addresses: an invoice keeps the tax
+ID from the time of purchase.
 
 `PUT/DELETE /api/wishlist/items/:id` require a customer. `saveWishlist` resolves
 the product code server-side, rejects missing/archived products and inserts

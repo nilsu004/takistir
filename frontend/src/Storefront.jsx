@@ -496,7 +496,7 @@ export function Info({ section }) {
     ],
     privacy: [
       'Privacy',
-      'Your cart is stored by the API; guests use a browser cookie and signed-in customers use their account. Guest favourites stay in this browser. Customer wishlists are saved to the signed-in account for discount notifications. The API checks demo card details for payment and does not store them.',
+      'Your cart is stored by the API; guests use a browser cookie and signed-in customers use their account. Guest favourites stay in this browser. Customer wishlists are saved to the signed-in account for discount notifications. Your tax ID is optional; it is saved to your account and shown on your invoices. The API checks demo card details for payment and never stores the full card number or security code.',
     ],
   }[section];
   if (!content)
