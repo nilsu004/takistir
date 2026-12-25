@@ -6,6 +6,8 @@ import {
   subscribe,
 } from './support.js';
 import { useEffect, useRef, useState } from 'react';
+import { ChatAttachments } from './ChatAttachments.jsx';
+import { isClosedChat } from './support-attachments.js';
 import { money, navigate } from './data.js';
 import { useStore } from './Store.jsx';
 
@@ -373,6 +375,11 @@ export function Chat() {
   const [draft, setDraft] = useState('');
   const storageKey = 'support:' + (user ? 'customer:' + user.id : 'guest');
   const [id, setId] = useState(() => readConversationId(storageKey));
+  const [closed, setClosed] = useState(
+    () => Boolean(id) && readConversationId(storageKey + ':closed') === id,
+  );
+  const [uploading, setUploading] = useState(false);
+  const [chatSession, newSession] = useState(0);
   const [messages, setMessages] = useState([]);
   const [status, setStatus] = useState('');
   const [attempt, retry] = useState(0);
@@ -398,34 +405,47 @@ export function Chat() {
     setChatOpen(false);
   }
   function reset() {
+    newSession((n) => n + 1);
     saveConversationId(storageKey, null);
+    saveConversationId(storageKey + ':closed', null);
+    setClosed(false);
     setId(null);
     setMessages([]);
     setStatus('');
     setError('');
     pending.current = null;
   }
+  function unavailable(error) {
+    if (isClosedChat(error)) {
+      saveConversationId(storageKey + ':closed', id);
+      setClosed(true);
+    } else if (error.status === 404) setStatus('Unavailable');
+  }
+  async function startChat() {
+    const conversation = (await sendSupportMessage()).id;
+    setId(conversation);
+    saveConversationId(storageKey, conversation);
+    return conversation;
+  }
+  function receive(message) {
+    setMessages((old) => mergeMessages(old, [message]));
+  }
   async function send(event) {
     event.preventDefault();
     const body = draft.trim();
-    if (!body || sending) return;
+    if (!body || sending || uploading || closed) return;
     setSending(true);
     setError('');
     try {
-      let conversation = id;
-      if (!conversation) {
-        conversation = (await sendSupportMessage()).id;
-        setId(conversation);
-        saveConversationId(storageKey, conversation);
-      }
+      const conversation = id || (await startChat());
       if (pending.current?.body !== body)
         pending.current = { key: crypto.randomUUID(), body };
       const saved = await sendSupportMessage(conversation, pending.current);
-      setMessages((old) => mergeMessages(old, [saved]));
+      receive(saved);
       pending.current = null;
       setDraft('');
     } catch (e) {
-      if ([404, 409].includes(e.status)) setStatus('Unavailable');
+      unavailable(e);
       setError(e.message);
     } finally {
       setSending(false);
@@ -443,7 +463,8 @@ export function Chat() {
         <div>
           <h2 id="chat-title">Live chat</h2>
           <p>
-            {user ? user.name : 'Guest'} · {id ? status : 'Customer support'}
+            {user ? user.name : 'Guest'} ·{' '}
+            {closed ? 'Closed' : id ? status : 'Customer support'}
           </p>
         </div>
         <button
@@ -462,8 +483,8 @@ export function Chat() {
       >
         {!id && (
           <p className="message">
-            How can we help? Send a message to start a conversation with our
-            team.
+            How can we help? Send a message or file to start a conversation with
+            our team.
           </p>
         )}
         {messages.map((message) => (
@@ -481,13 +502,28 @@ export function Chat() {
           </p>
         ))}
       </div>
+      {(!user || user.role === 'customer') && (
+        <ChatAttachments
+          key={chatSession}
+          id={id}
+          active={chatOpen}
+          messages={messages}
+          startChat={startChat}
+          onMessage={receive}
+          onUnavailable={unavailable}
+          disabled={sending}
+          closed={closed || status === 'Unavailable'}
+          uploading={uploading}
+          setUploading={setUploading}
+        />
+      )}
       <form className="chat-form" onSubmit={send}>
         <label className="sr-only" htmlFor="chat-message">
           Message
         </label>
         <textarea
           id="chat-message"
-          disabled={sending}
+          disabled={sending || closed || status === 'Unavailable'}
           maxLength={2000}
           placeholder="Write a message…"
           value={draft}
@@ -497,16 +533,27 @@ export function Chat() {
         {error && <p role="alert">{error}</p>}
         <div className="chat-actions">
           <small>{draft.length} / 2000</small>
-          {status === 'Unavailable' ? (
-            <Button type="button" disabled={sending} onClick={reset}>
+          {closed || status === 'Unavailable' ? (
+            <Button
+              type="button"
+              disabled={sending || uploading}
+              onClick={reset}
+            >
               Start new chat
             </Button>
           ) : status === 'Disconnected' ? (
-            <Button type="button" onClick={() => retry((n) => n + 1)}>
+            <Button
+              type="button"
+              disabled={uploading}
+              onClick={() => retry((n) => n + 1)}
+            >
               Reconnect
             </Button>
           ) : (
-            <Button type="submit" disabled={sending || !draft.trim()}>
+            <Button
+              type="submit"
+              disabled={sending || uploading || !draft.trim()}
+            >
               {sending ? 'Sending…' : error ? 'Retry' : 'Send'}
             </Button>
           )}
