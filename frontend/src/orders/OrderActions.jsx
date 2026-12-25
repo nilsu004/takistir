@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Button, Notice } from '../components.jsx';
-import { money, returnEligible } from '../data.js';
+import { money, returnEligible, returnableItems } from '../data.js';
 import { useStore } from '../Store.jsx';
 import { ReturnForm } from './ReturnForm.jsx';
 
@@ -17,9 +17,9 @@ export function OrderActions({ order, reload }) {
   const trigger = useRef(null);
   const owner = user?.role === 'customer' && user.id === order.customerId;
   const canCancel = owner && order.status === 'Processing';
-  const delivered =
-    owner && order.status === 'Delivered' && !order.returnRequest;
-  const canReturn = delivered && returnEligible(order);
+  const returnable =
+    owner && order.status === 'Delivered' ? returnableItems(order) : [];
+  const canReturn = returnable.length > 0 && returnEligible(order);
 
   function close() {
     setOpen(false);
@@ -65,7 +65,7 @@ export function OrderActions({ order, reload }) {
           </Button>
         )}
       </div>
-      {delivered && !canReturn && (
+      {returnable.length > 0 && !canReturn && (
         <p className="muted return-window">
           Returns are available within 30 days of purchase. This order is
           outside that window.
@@ -96,6 +96,7 @@ export function OrderActions({ order, reload }) {
       {open && canReturn && (
         <ReturnForm
           order={order}
+          items={returnable}
           onSubmit={submit}
           onClose={close}
           pending={pending}

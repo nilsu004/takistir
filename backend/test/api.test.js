@@ -963,7 +963,8 @@ test('new delivered purchases accept valid selective returns, never duplicate or
   });
   assert.equal(returned.status, 200);
   assert.equal(
-    returned.body.state.orders.find((o) => o.id === id).returnRequest.amount,
+    returned.body.state.orders.find((o) => o.id === id).returnRequests[0]
+      .amount,
     1250,
   );
   assert.equal(

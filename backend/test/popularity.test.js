@@ -117,8 +117,8 @@ test('returned items still count as sold', async (t) => {
     selected: { 'TK-002': 1 },
   });
   assert.equal(r.status, 200);
-  const returnId = r.body.state.orders.find((o) => o.id === id).returnRequest
-    .id;
+  const returnId = r.body.state.orders.find((o) => o.id === id)
+    .returnRequests[0].id;
   await sales(`/sales/returns/${returnId}/receive`, 'POST', {
     confirmed: true,
   });

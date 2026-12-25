@@ -101,7 +101,7 @@ async function fixture(t) {
       selected: { [code]: qty },
     });
     assert.equal(r.status, 200);
-    return r.body.state.orders.find((o) => o.id === order).returnRequest.id;
+    return r.body.state.orders.find((o) => o.id === order).returnRequests[0].id;
   }
   return {
     db,
@@ -519,7 +519,7 @@ test('approval requires confirmed store receipt; partial refunds use paid snapsh
   );
   assert.equal(
     (await customer('/state')).body.state.orders.find((o) => o.id === id)
-      .returnRequest.status,
+      .returnRequests[0].status,
     'Approved',
   );
   assert.match(
@@ -602,7 +602,7 @@ test('rejection records a reason without refunding/restocking; resubmitting it s
   const state = (await customer('/state')).body.state;
   assert.equal(state.notifications.length, 1);
   assert.equal(
-    state.orders.find((o) => o.id === id).returnRequest.reason,
+    state.orders.find((o) => o.id === id).returnRequests[0].reason,
     'Damaged item',
   );
   assert.equal(

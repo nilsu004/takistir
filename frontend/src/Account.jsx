@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { ProfileForm } from './profile/ProfileForm.jsx';
 import { Button, EmptyState, Notice, ProductArt } from './components.jsx';
-import { displayDate, money, navigate, returnEligible } from './data.js';
+import {
+  displayDate,
+  money,
+  navigate,
+  returnEligible,
+  returnableItems,
+} from './data.js';
 import { useStore } from './Store.jsx';
 import { useApiResource } from './use-api-resource.js';
 import { OrderActions, deliveryStatus } from './orders/OrderActions.jsx';
@@ -143,11 +149,12 @@ export function Orders() {
                   </td>
                   <td>
                     {deliveryStatus(order)}
-                    {!order.returnRequest && returnEligible(order) && (
-                      <small className="return-available">
-                        Return available
-                      </small>
-                    )}
+                    {returnEligible(order) &&
+                      returnableItems(order).length > 0 && (
+                        <small className="return-available">
+                          Return available
+                        </small>
+                      )}
                   </td>
                   <td>
                     <a
@@ -265,18 +272,18 @@ export function Order({ id }) {
         )}
       </div>
       <OrderActions order={order} reload={reload} />
-      {order.returnRequest && (
-        <div className="panel return-status">
-          <p className="eyebrow">Return {order.returnRequest.id}</p>
-          <h2>{order.returnRequest.status}</h2>
-          {order.returnRequest.status === 'Awaiting item' && (
+      {order.returnRequests.map((request) => (
+        <div className="panel return-status" key={request.id}>
+          <p className="eyebrow">Return {request.id}</p>
+          <h2>{request.status}</h2>
+          {request.status === 'Awaiting item' && (
             <p>Send the selected items back to the store for review.</p>
           )}
-          {order.returnRequest.status === 'Received' && (
+          {request.status === 'Received' && (
             <p>The store received your items and will review your request.</p>
           )}
           <ul>
-            {order.returnRequest.items.map((item) => (
+            {request.items.map((item) => (
               <li key={item.id}>
                 {item.name ||
                   products.find((p) => p.id === item.id)?.name ||
@@ -286,15 +293,13 @@ export function Order({ id }) {
             ))}
           </ul>
           <strong>
-            {order.returnRequest.status === 'Approved'
+            {request.status === 'Approved'
               ? 'Refund amount'
               : 'Requested amount'}
-            : {money(order.returnRequest.amount)}
+            : {money(request.amount)}
           </strong>
-          {order.returnRequest.reason && (
-            <p>Reason: {order.returnRequest.reason}</p>
-          )}
-          {order.returnRequest.status === 'Approved' && (
+          {request.reason && <p>Reason: {request.reason}</p>}
+          {request.status === 'Approved' && (
             <p>
               Demo refund approved. Returned items have been restocked. See
               Notifications for confirmation.
@@ -304,7 +309,7 @@ export function Order({ id }) {
             Based on the price paid at checkout, including discounts.
           </p>
         </div>
-      )}
+      ))}
     </AccountShell>
   );
 }

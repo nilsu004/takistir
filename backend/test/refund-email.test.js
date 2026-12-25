@@ -303,8 +303,8 @@ test('approving through the API emails the customer after the refund is saved', 
   const asked = await customer(`/orders/${order}/returns`, 'POST', {
     selected: { 'TK-001': 1 },
   });
-  const id = asked.body.state.orders.find((o) => o.id === order).returnRequest
-    .id;
+  const id = asked.body.state.orders.find((o) => o.id === order)
+    .returnRequests[0].id;
   assert.equal(
     (await sales(`/sales/returns/${id}/approve`, 'POST', {})).status,
     409,
