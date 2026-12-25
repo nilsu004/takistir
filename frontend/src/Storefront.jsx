@@ -484,7 +484,7 @@ export { Cart } from './cart/Cart.jsx';
 export { Wishlist } from './profile/Wishlist.jsx';
 
 export function Info({ section }) {
-  const { setChatOpen } = useStore();
+  const { setChatOpen, user } = useStore();
   const content = {
     contact: [
       'Contact',
@@ -509,7 +509,11 @@ export function Info({ section }) {
     <main className="container page narrow-page">
       <h1>{content[0]}</h1>
       <p>{content[1]}</p>
-      <Button onClick={() => setChatOpen(true)}>Contact support</Button>
+      {user?.role === 'support-agent' ? (
+        <a href="#/support">Support inbox</a>
+      ) : (
+        <Button onClick={() => setChatOpen(true)}>Contact support</Button>
+      )}
     </main>
   );
 }

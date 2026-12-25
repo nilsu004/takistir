@@ -119,7 +119,11 @@ export function Footer() {
             <a href="#/product-manager">Management panel</a>
           )}
         </nav>
-        <button onClick={() => setChatOpen(true)}>Live chat ↗</button>
+        {user?.role === 'support-agent' ? (
+          <a href="#/support">Support inbox ↗</a>
+        ) : (
+          <button onClick={() => setChatOpen(true)}>Live chat ↗</button>
+        )}
       </div>
     </footer>
   );
@@ -516,7 +520,7 @@ export function Overlays() {
   const { user, toast, chatOpen, setChatOpen } = useStore();
   return (
     <>
-      {!chatOpen && (
+      {user?.role !== 'support-agent' && !chatOpen && (
         <button
           className="chat-launcher"
           onClick={() => setChatOpen(true)}
@@ -533,7 +537,7 @@ export function Overlays() {
           {toast}
         </div>
       )}
-      <Chat key={user?.id ?? 'guest'} />
+      {user?.role !== 'support-agent' && <Chat key={user?.id ?? 'guest'} />}
     </>
   );
 }

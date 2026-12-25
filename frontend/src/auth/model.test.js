@@ -134,7 +134,7 @@ test('staff and customer destinations respect roles and cart loading failure', (
   );
   assert.equal(
     signedInDestination({ role: 'support-agent' }, '/cart'),
-    '/account',
+    '/support',
   );
   assert.equal(
     signedInDestination({ role: 'customer' }, '/checkout/delivery'),

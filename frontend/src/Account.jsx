@@ -43,6 +43,9 @@ export function AccountShell({ children, active }) {
                     ['Notifications', '/notifications'],
                   ]
                 : []),
+              ...(user.role === 'support-agent'
+                ? [['Support inbox', '/support']]
+                : []),
               ...(user.role === 'sales-manager'
                 ? [['Sales panel', '/sales-manager']]
                 : []),
