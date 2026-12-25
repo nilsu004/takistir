@@ -45,6 +45,9 @@ export function invoiceContent(invoice) {
       ['E-mail', invoice.customerEmail],
       ['Tax ID', invoice.taxId || '-'],
       ['Delivery address', invoice.address],
+      ...(invoice.cardLast4
+        ? [['Paid with card', `**** ${invoice.cardLast4}`]]
+        : []),
     ],
     rows,
     total: money(invoice.total),

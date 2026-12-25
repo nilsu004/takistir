@@ -1,7 +1,7 @@
 # Mock payment handling — SCRUM-58
 
 Requirements 4, 15 and 17: the customer enters card details, a mock bank
-confirms or declines the payment, and card data is never stored. Card
+confirms or declines the payment, and only the last four card digits are stored. Card
 verification and limits are out of scope, so the bank only checks the format.
 Storage of the results is described in [mock-payment-storage.md](mock-payment-storage.md) (SCRUM-57).
 
@@ -55,15 +55,22 @@ key for a different purchase.
 
 ## Card data
 
-The card number, expiry date and security code are not stored, logged or
-returned. Error messages do not repeat them. `mock_payment_attempts` has no
-column for them; the tests search every table for the card number and the
-security code after a payment.
+The card number, expiry date, security code, card type and hashes of them are
+not stored, logged or returned. Error messages do not repeat them.
+
+An order keeps only the last four digits in `orders.card_last4` (SCRUM-150,
+migration 020; the course instructor confirmed on 17 December 2026 that these
+may be stored in plain text). They are taken from the validated card number and
+shown as `**** 1234` on the invoice screen, the invoice PDF and the refund
+approval email. Orders placed before the migration have no digits, and the line
+is left out. A declined card stores nothing about the card.
 
 ## Verification
 
 `backend/test/mock-bank.test.js`: accepted and declined test cards, invalid
-details, the expiry month boundary, card data never stored, a declined card
+details, the expiry month boundary, card number and code never stored, a declined card
 changing nothing, retry after a decline, attempt-key reuse, unavailable items
 and role checks. Existing order tests send an approved test card
-(`backend/test/payment.js`).
+(`backend/test/payment.js`). `backend/test/card-last4.test.js` checks that only
+four digits reach the database, that nothing reaches the logs, and where the
+digits are shown.

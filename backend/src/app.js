@@ -382,6 +382,7 @@ export function createApp({
       }
     }
     req.paymentKey = card.key;
+    req.cardLast4 = card.last4;
     next();
   });
   // SCRUM-55: the order, the stock decrease and the cart update are one
@@ -389,6 +390,7 @@ export function createApp({
   mutation('/api/orders', customer, async (c, r) => {
     const id = await placeOrder(c, r.user, r.body || {}, {
       paymentKey: r.paymentKey,
+      cardLast4: r.cardLast4,
     });
     await removeOrderedItems(c, r.user.id, id);
     return id;

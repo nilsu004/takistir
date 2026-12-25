@@ -33,7 +33,8 @@ amounts are calculated from stored order items. Failed amounts come from the
 trusted payment handler.
 
 The storage helper accepts only these fields. Card numbers, expiry dates, security
-codes, passwords and raw payment payloads have no database columns. Internal
+codes, passwords and raw payment payloads have no database columns. A paid order
+keeps only the last four digits in `orders.card_last4` (SCRUM-150). Internal
 queries require a transaction client. The handler commits a failed mock result
 before returning a declined-payment response, so throwing that response inside
 the transaction would roll back the audit record.

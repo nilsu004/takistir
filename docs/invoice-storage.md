@@ -5,6 +5,8 @@ the order and inventory update. The existing invoice endpoint authorizes the
 owner or an authorized manager, then uses the stored invoice values.
 Purchase date, customer name/email/tax ID, delivery address, product code/name/image,
 quantity, paid price, total and currency are captured for the invoice.
+`loadInvoice` also returns `cardLast4` from `orders.card_last4` (SCRUM-150), or
+`null` for orders placed before migration 020.
 
 ```mermaid
 erDiagram

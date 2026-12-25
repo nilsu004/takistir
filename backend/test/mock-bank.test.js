@@ -78,14 +78,16 @@ test('valid cards are accepted with spaces; only the documented test card is dec
   assert.deepEqual(readCard(card({ key: 'a1' }), NOW), {
     key: 'a1',
     approved: true,
+    last4: '4242',
   });
   assert.deepEqual(
     readCard(card({ key: 'a2', number: '4111-1111-1111-1111' }), NOW),
-    { key: 'a2', approved: true },
+    { key: 'a2', approved: true, last4: '1111' },
   );
   assert.deepEqual(readCard(card({ key: 'd1', number: DECLINED_CARD }), NOW), {
     key: 'd1',
     approved: false,
+    last4: '0002',
   });
 });
 
@@ -120,7 +122,7 @@ test('a card is valid until the end of its expiry month', () => {
   assert.equal(readCard(card({ expiry: '12 / 26' }), NOW).approved, true);
 });
 
-test('an approved card creates the order and one payment record; card data is never stored', async (t) => {
+test('an approved card creates the order and one payment record; the card number and code are never stored', async (t) => {
   const { db, buyer, stock, attempts } = await setup(t);
   const payer = await buyer();
   const payment = card({ number: '4242 4242 4242 4242', cvc: '987' });

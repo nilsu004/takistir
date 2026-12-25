@@ -72,6 +72,7 @@ export function InvoiceDocument({ id, user, data: invoice, loading, error }) {
           {invoice.address}
         </p>
         {invoice.taxId && <p>Tax ID: {invoice.taxId}</p>}
+        {invoice.cardLast4 && <p>Paid with card **** {invoice.cardLast4}</p>}
         <div className="table-scroll">
           <table>
             <thead>

@@ -31,9 +31,11 @@ export async function storeInvoice(c, orderId, { queueEmail = true } = {}) {
 
 /** Caller must authorize the order before reading this internal snapshot. */
 export async function loadInvoice(c, orderId) {
-  const { rows } = await c.query('SELECT * FROM invoices WHERE order_id = $1', [
-    orderId,
-  ]);
+  const { rows } = await c.query(
+    `SELECT v.*, o.card_last4 FROM invoices v JOIN orders o ON o.id = v.order_id
+     WHERE v.order_id = $1`,
+    [orderId],
+  );
   if (!rows.length) return null;
   const invoice = rows[0];
   const { rows: items } = await c.query(
@@ -51,6 +53,8 @@ export async function loadInvoice(c, orderId) {
     date: invoice.order_date,
     currency: invoice.currency,
     total: invoice.total,
+    // SCRUM-150: null for orders placed before the card digits were kept.
+    cardLast4: invoice.card_last4,
     items,
   };
 }

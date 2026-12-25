@@ -177,7 +177,8 @@ export function Checkout({ step }) {
         <Notice>
           Use test cards only. The mock bank approves 4242 4242 4242 4242 and
           declines 4000 0000 0000 0002. Enter a future expiry date and a sample
-          security code. Card details are not stored.
+          security code. Only the last four digits of the card are stored, for
+          your invoice.
         </Notice>
       )}
       {cartSyncError && (
