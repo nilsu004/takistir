@@ -327,6 +327,11 @@ test('each consistency check reports the broken row it is meant to catch', async
       await order(c, 'T-MANY', 'Delivered', 2);
       await returnRequest(c, 'R-MANY', 'T-MANY', 'Awaiting item', 5);
     },
+    return_quantity_exceeds_purchase: async (c) => {
+      await order(c, 'T-OVERLAP', 'Delivered', 2);
+      await returnRequest(c, 'R-OVERLAP-1', 'T-OVERLAP', 'Rejected', 2);
+      await returnRequest(c, 'R-OVERLAP-2', 'T-OVERLAP', 'Awaiting item', 1);
+    },
     approved_return_without_refund: async (c) => {
       await order(c, 'T-NOREF', 'Delivered');
       await returnRequest(c, 'R-NOREF', 'T-NOREF', 'Approved');

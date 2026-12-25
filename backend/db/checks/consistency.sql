@@ -50,6 +50,15 @@ LEFT JOIN order_items oi
 WHERE oi.product_id IS NULL OR ri.quantity > oi.quantity
 
 UNION ALL
+-- 5a. All requests, including rejected ones, count toward the purchased
+--     quantity even when each request is individually within the limit.
+SELECT 'return_quantity_exceeds_purchase', order_id,
+       'product ' || product_id || ': purchased ' || purchased_quantity
+       || ', remaining ' || remaining_quantity
+FROM order_item_return_availability
+WHERE remaining_quantity < 0
+
+UNION ALL
 -- 6. Approved returns have exactly one refund and only approved returns do,
 --    so stock is restored and money refunded together.
 SELECT 'approved_return_without_refund', r.id, 'status Approved, no refund row'
