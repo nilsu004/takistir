@@ -20,13 +20,14 @@ test('only normalized editable profile fields are submitted', () => {
       ...profile,
       id: '1',
       role: 'customer',
-      taxId: 'private',
+      taxId: ' 1234567890 ',
     }),
     {
       fields: {
         name: 'Deniz Yılmaz',
         email: 'deniz@example.com',
         home: 'Moda, İstanbul',
+        taxId: '1234567890',
       },
       errors: {},
     },
@@ -38,14 +39,21 @@ test('profile validates all fields together and permits clearing the address', (
     name: '   ',
     email: 'name@site',
     home: 'a'.repeat(501),
+    taxId: '1'.repeat(41),
   });
-  assert.deepEqual(Object.keys(invalid.errors), ['name', 'email', 'home']);
+  assert.deepEqual(Object.keys(invalid.errors), [
+    'name',
+    'email',
+    'home',
+    'taxId',
+  ]);
   assert.deepEqual(validateProfile({ ...profile, home: '' }).errors, {});
   assert.deepEqual(
     validateProfile({
       ...profile,
       name: 'x'.repeat(160),
       home: 'a'.repeat(500),
+      taxId: '1'.repeat(40),
     }).errors,
     {},
   );

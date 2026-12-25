@@ -27,6 +27,7 @@ test('email and names are normalized, while the chosen password is preserved', (
     email: login.email,
     name: 'Deniz Yılmaz',
     password: login.password,
+    taxId: '',
   });
   assert(!('confirmation' in result.body));
 });
@@ -201,6 +202,7 @@ test('registration sends only accepted account fields and exposes merge feedback
     'email',
     'name',
     'password',
+    'taxId',
   ]);
   assert.deepEqual(sent[1], [
     '/profile',
@@ -217,6 +219,17 @@ test('registration requires a home address and trims it without sending it to th
   assert.deepEqual(result.errors, {});
   assert.equal(result.home, 'İstanbul');
   assert(!('home' in result.body));
+});
+
+test('the tax ID is optional, trimmed and sent only when registering', () => {
+  const result = validateCredentials({ ...register, taxId: ' 1234567890 ' });
+  assert.deepEqual(result.errors, {});
+  assert.equal(result.body.taxId, '1234567890');
+  assert.deepEqual(validateCredentials(register).errors, {});
+  assert(
+    validateCredentials({ ...register, taxId: '1'.repeat(41) }).errors.taxId,
+  );
+  assert(!('taxId' in validateCredentials(login).body));
 });
 
 test('address save failure is a partial success and returns the customer to their profile', async () => {

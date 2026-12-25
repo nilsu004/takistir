@@ -261,9 +261,16 @@ export function StoreProvider({ children }) {
       )
     ).error;
   }
-  async function login(email, password, registerName, confirmation, home) {
+  async function login(
+    email,
+    password,
+    registerName,
+    confirmation,
+    home,
+    taxId,
+  ) {
     const result = await submitCredentials(
-      { email, password, name: registerName, confirmation, home },
+      { email, password, name: registerName, confirmation, home, taxId },
       mutate,
     );
     if (result.error) return result;

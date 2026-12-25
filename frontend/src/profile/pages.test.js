@@ -51,6 +51,7 @@ test('profile shows the saved API state and a duplicate email cannot overwrite i
     name: '  Deniz Kaya ',
     email: 'NEW@example.com',
     home: ' Moda, İstanbul ',
+    taxId: ' 1234567890 ',
   });
   assert.equal((await customer('/profile', 'PATCH', fields)).status, 200);
   assert.equal(
@@ -67,7 +68,16 @@ test('profile shows the saved API state and a duplicate email cannot overwrite i
   assert.match(html, /value="Deniz Kaya"/);
   assert.match(html, /value="new@example.com"/);
   assert.match(html, /Moda, İstanbul/);
-  assert.doesNotMatch(html, /Rejected|name="taxId"|name="password"/);
+  assert.match(html, /value="1234567890"/);
+  assert.doesNotMatch(html, /Rejected|name="password"/);
+});
+
+test('only customers see the tax ID field', async (t) => {
+  const { customer, sales } = await fixture(t);
+  const page = async (client) =>
+    render(Profile, (await client('/state')).body.state);
+  assert.match(await page(customer), /name="taxId"/);
+  assert.doesNotMatch(await page(sales), /name="taxId"/);
 });
 
 test('wishlist renders saved items after reload, removal and account change', async (t) => {

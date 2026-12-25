@@ -63,7 +63,7 @@ All state-changing requests require JSON and `X-Takistir-Request: 1`. Same-origi
 | GET          | `/api/health`                                               | Public                                                                                                              |
 | GET          | `/api/state`                                                | Public catalog; private fields scoped to the current session                                                        |
 | POST         | `/api/auth/login`, `/api/auth/register`, `/api/auth/logout` | Session operations                                                                                                  |
-| PATCH        | `/api/profile`                                              | Signed-in account; name/email/address only                                                                          |
+| PATCH        | `/api/profile`                                              | Signed-in account; name/email/address/tax ID                                                                        |
 | POST         | `/api/manager/products`                                     | Product Manager                                                                                                     |
 | PUT / DELETE | `/api/manager/products/:id`                                 | Product Manager                                                                                                     |
 | PATCH        | `/api/manager/products/:id/stock`                           | Product Manager                                                                                                     |
