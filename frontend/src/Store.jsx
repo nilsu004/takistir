@@ -4,16 +4,14 @@ import { createCartClient } from './cart/cart-client.js';
 import { submitCredentials } from './auth/model.js';
 import { createCheckoutClient } from './checkout/checkout-client.js';
 import { StoreContext } from './store-context.js';
+import {
+  guestKey,
+  readGuestWishlist,
+  saveGuestWishlist,
+  wishlistFor,
+} from './profile/model.js';
 
 export { useStore } from './store-context.js';
-function readSaved(key, fallback, validate) {
-  try {
-    const value = JSON.parse(localStorage.getItem(`takistir-preview:${key}`));
-    return validate(value) ? value : fallback;
-  } catch {
-    return fallback;
-  }
-}
 export function StoreProvider({ children }) {
   const [snapshot, setSnapshot] = useState(null);
   const [connectionError, setConnectionError] = useState('');
@@ -42,13 +40,8 @@ export function StoreProvider({ children }) {
   const cartItems = cartState.items;
   const cart = cartItems.map(({ id, qty }) => ({ id, qty }));
   const total = cartState.total;
-  const [guestWishlist, setGuestWishlist] = useState(() =>
-    readSaved(
-      'wishlist',
-      [],
-      (v) => Array.isArray(v) && v.every((id) => typeof id === 'string'),
-    ),
-  );
+  const [guestWishlist, setGuestWishlist] = useState(readGuestWishlist);
+  const [guestStorageFailed, setGuestStorageFailed] = useState(false);
   const [address, setAddress] = useState(null);
   const [toast, setToast] = useState('');
   const [authNotice, setAuthNotice] = useState(null);
@@ -56,8 +49,7 @@ export function StoreProvider({ children }) {
   const allProducts = snapshot?.products || [];
   const products = allProducts.filter((p) => !p.archived);
   const user = snapshot?.user || null;
-  const wishlist =
-    user?.role === 'customer' ? snapshot?.wishlist || [] : guestWishlist;
+  const wishlist = wishlistFor(snapshot, guestWishlist);
 
   function apply(state) {
     if (sessionUser.current?.id !== state.user?.id) checkoutClient.reset();
@@ -109,32 +101,31 @@ export function StoreProvider({ children }) {
     };
   }, []);
   useEffect(() => {
-    if (!snapshot) return;
-    const visible = new Set(
-      snapshot.products.filter((p) => !p.archived).map((p) => p.id),
-    );
-    setGuestWishlist((items) => items.filter((id) => visible.has(id)));
-  }, [snapshot]);
+    function syncGuestWishlist(event) {
+      if (event.key === guestKey || event.key === null) {
+        setGuestWishlist(readGuestWishlist());
+        setGuestStorageFailed(false);
+      }
+    }
+    window.addEventListener('storage', syncGuestWishlist);
+    return () => window.removeEventListener('storage', syncGuestWishlist);
+  }, []);
   useEffect(() => {
     setAddress(null);
   }, [user?.id]);
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        'takistir-preview:wishlist',
-        JSON.stringify(guestWishlist),
-      );
-    } catch {
-      /* Storage is optional. */
-    }
-  }, [guestWishlist]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(''), 4000);
     return () => clearTimeout(timer);
   }, [toast]);
 
-  async function mutate(path, method, body, message) {
+  async function mutate(
+    path,
+    method,
+    body,
+    message,
+    { showErrorToast = true } = {},
+  ) {
     if (
       pending.current ||
       cartClient.getSnapshot().pending ||
@@ -152,8 +143,8 @@ export function StoreProvider({ children }) {
       if (message) setToast(message);
       return { data: response.data, state: response.state, error: '' };
     } catch (error) {
-      setToast(error.message);
-      return { error: error.message };
+      if (showErrorToast) setToast(error.message);
+      return { error: error.message, status: error.status };
     } finally {
       pending.current = false;
       setBusy(false);
@@ -176,6 +167,7 @@ export function StoreProvider({ children }) {
       'stock',
       'image',
       'cost',
+      'expectedStock',
     ];
     const body = Object.fromEntries(fields.map((key) => [key, draft[key]]));
     return (
@@ -197,12 +189,12 @@ export function StoreProvider({ children }) {
       )
     ).error;
   }
-  async function updateStock(id, stock) {
+  async function updateStock(id, stock, expectedStock) {
     return (
       await mutate(
         `${managerPath}/products/${encodeURIComponent(id)}/stock`,
         'PATCH',
-        { stock },
+        { stock, expectedStock },
         'Stock updated.',
       )
     ).error;
@@ -269,9 +261,16 @@ export function StoreProvider({ children }) {
       )
     ).error;
   }
-  async function login(email, password, registerName, confirmation, home) {
+  async function login(
+    email,
+    password,
+    registerName,
+    confirmation,
+    home,
+    taxId,
+  ) {
     const result = await submitCredentials(
-      { email, password, name: registerName, confirmation, home },
+      { email, password, name: registerName, confirmation, home, taxId },
       mutate,
     );
     if (result.error) return result;
@@ -295,7 +294,11 @@ export function StoreProvider({ children }) {
     return (await mutate('/auth/logout', 'POST', {}, 'Signed out.')).error;
   }
   async function updateProfile(fields) {
-    return (await mutate('/profile', 'PATCH', fields, 'Profile saved.')).error;
+    return (
+      await mutate('/profile', 'PATCH', fields, 'Profile saved.', {
+        showErrorToast: false,
+      })
+    ).error;
   }
   async function cartAction(action, message) {
     if (pending.current) {
@@ -337,15 +340,26 @@ export function StoreProvider({ children }) {
         undefined,
         wishlist.includes(id)
           ? 'Removed from wishlist.'
-          : 'Saved. Discount demo notifications are enabled for this product.',
+          : 'Saved to your wishlist. We’ll notify you of price drops.',
       );
     }
     if (user) {
       setToast('Sign in as a customer to save products.');
       return;
     }
-    setGuestWishlist((items) =>
-      items.includes(id) ? items.filter((item) => item !== id) : [...items, id],
+    const removing = wishlist.includes(id);
+    const next = removing
+      ? wishlist.filter((item) => item !== id)
+      : [...wishlist, id];
+    setGuestWishlist(next);
+    const saved = saveGuestWishlist(next);
+    setGuestStorageFailed(!saved);
+    setToast(
+      !saved
+        ? 'Browser storage unavailable. Changes last until reload.'
+        : removing
+          ? 'Removed from wishlist.'
+          : 'Saved to your wishlist.',
     );
   }
   async function placeOrder(reviewedQuote, payment) {
@@ -371,25 +385,21 @@ export function StoreProvider({ children }) {
       refresh();
     }
   }
-  async function cancelOrder(id) {
-    return (
-      await mutate(
-        `/orders/${encodeURIComponent(id)}/cancel`,
-        'POST',
-        {},
-        'Order cancelled.',
-      )
-    ).error;
+  function cancelOrder(id) {
+    return mutate(
+      `/orders/${encodeURIComponent(id)}/cancel`,
+      'POST',
+      {},
+      'Order cancelled.',
+    );
   }
-  async function requestReturn(id, selected) {
-    return !(
-      await mutate(
-        `/orders/${encodeURIComponent(id)}/returns`,
-        'POST',
-        { selected },
-        'Return requested.',
-      )
-    ).error;
+  function requestReturn(id, selected) {
+    return mutate(
+      `/orders/${encodeURIComponent(id)}/returns`,
+      'POST',
+      { selected },
+      'Return requested.',
+    );
   }
   return (
     <StoreContext.Provider
@@ -435,6 +445,7 @@ export function StoreProvider({ children }) {
         refreshCart: () => cartClient.refresh({ clearError: true }),
         clearCart,
         wishlist,
+        guestStorageFailed,
         address,
         setAddress,
         addToCart,

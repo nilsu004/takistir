@@ -29,7 +29,7 @@ stream or send messages. Other sessions receive `404`.
 ## Support agent API (SCRUM-100)
 
 Use the support agent's session cookie, and include `X-Takistir-Request: 1`
-when claiming a conversation. These routes return `401` without a session and
+when claiming or closing a conversation. These routes return `401` without a session and
 `403` for other signed-in roles.
 
 | Method | Path                                     | Success response                                                                                                                                                             |
@@ -37,6 +37,7 @@ when claiming a conversation. These routes return `401` without a session and
 | GET    | `/api/support/conversations/queue`       | `{ conversations }` with `{ id, createdAt }` for each queued chat, oldest first                                                                                              |
 | GET    | `/api/support/conversations/assigned`    | `{ conversations }` with `{ id, createdAt, customerName }` for each open chat assigned to this agent, oldest first. Guest names are `null`.                                  |
 | POST   | `/api/support/conversations/:id/claim`   | `204` with an empty body. The same agent can retry an active claim. Another agent's claim or a closed chat returns `409`. A missing chat returns `404`.                      |
+| POST   | `/api/support/conversations/:id/close`   | `204` with an empty body, including a repeated close by the assigned agent. Unclaimed, missing or differently assigned conversations return `404`.                           |
 | GET    | `/api/support/conversations/:id/context` | `{ guest: true }` for guests or `{ guest: false, profile, cart, orders, wishlist }` for registered customers. Missing chats and chats assigned to someone else return `404`. |
 
 The profile contains `name`, `email` and `address`. Cart items contain
@@ -46,3 +47,8 @@ The profile contains `name`, `email` and `address`. Cart items contain
 are JSON numbers. The queue contains no customer
 identity. Once claimed, the conversation is available to its agent for chat
 history, streaming and replies.
+
+Closing a conversation removes it from active assignments. The customer or
+guest and assigned agent can still read history. New messages and attachments
+return `409`. Identical retries of previously saved messages or attachments
+remain valid.

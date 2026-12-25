@@ -4,6 +4,8 @@ import {
   canTransition,
   catalogProducts,
   publishedRating,
+  stockChangedMessage,
+  stockFromMessage,
   validateProduct,
 } from './model.js';
 
@@ -49,6 +51,13 @@ test('removed IDs and serials cannot be reused; existing IDs are immutable', () 
     validate({ ...product, id: 'TK-CHANGED' }, [product], product.id),
     /cannot be changed/,
   );
+});
+
+test('the current stock can be read back from a stock conflict only', () => {
+  for (const stock of [0, 8, 1000000])
+    assert.equal(stockFromMessage(stockChangedMessage(stock)), stock);
+  for (const message of ['', undefined, null, 'Serial numbers must be unique.'])
+    assert.equal(stockFromMessage(message), null);
 });
 
 test('delivery states progress in sequence and terminal states cannot change', () => {

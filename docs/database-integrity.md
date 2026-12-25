@@ -9,7 +9,7 @@ across the existing features, with regression tests for failure recovery.
 
 | Feature             | SQL guarantees                                                                             | Service / transaction guarantees                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| Accounts/profile    | Unique lowercase email, role enum, required password hash                                  | Session identity; no role/password/tax overwrite through profile body                                                 |
+| Accounts/profile    | Unique lowercase email, role enum, required password hash                                  | Session identity; no role/password overwrite through profile body                                                     |
 | Cart/wishlist       | Owner/item keys, FKs, positive cart quantities, cart owner XOR                             | Customer/guest isolation, stock validation, guest merge in one transaction                                            |
 | Checkout            | Unique customer/checkout key, positive quantities, nonnegative finite prices/costs, FKs    | Sorted product locks, stock recheck, exact paid snapshots, stock/order/payment/invoice/cart commit together           |
 | Delivery            | Unique delivery ID, status enum, optional validated phone                                  | Order row lock, manager-only sequential status changes                                                                |
@@ -64,6 +64,10 @@ for role guards or for real multi-session concurrency testing.
 - [Refunds (SCRUM-93)](refund-storage.md) — refund-atomicity.test.js
 - [Attachments (SCRUM-102)](support-attachment-storage.md) — support-storage.test.js
 - Financial hardening — financial-constraints.test.js
+- Permissions (SCRUM-106) — permissions.test.js calls every API route as a guest,
+  two customers and each staff role. A new route needs a rule in its table.
+- Mixed roles at once (SCRUM-106) — concurrent-roles.test.js runs purchases,
+  cancellations, refunds, product edits, campaigns and chat claims together.
 
 New tests use accessory fixtures and throwaway databases. They verify SQL
 constraints and injected failure rollback, including failure after an earlier

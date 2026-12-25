@@ -5,6 +5,10 @@ import { returnEligible } from '../../shared/order-rules.js';
 import {
   canTransition,
   productIdPattern,
+  searchBreaks,
+  searchForms,
+  searchJoiners,
+  stockChangedMessage,
   validateProduct,
 } from '../../shared/catalog-rules.js';
 
@@ -20,6 +24,12 @@ export function fail(status, message) {
 export function text(value, label, max = 160) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max)
     fail(400, `${label} is required (maximum ${max} characters).`);
+  return value.trim();
+}
+// SCRUM-154: a tax ID is optional; users.tax_id and invoices.tax_id hold 40.
+export function taxIdText(value) {
+  if (typeof value !== 'string' || value.trim().length > 40)
+    fail(400, 'Tax ID must contain at most 40 characters.');
   return value.trim();
 }
 export function customer(user) {
@@ -114,6 +124,7 @@ export async function listProducts(c, { category, q, sort }) {
   const orderBy = sort === undefined ? 'p.id' : catalogSort.get(sort);
   if (!orderBy) fail(400, 'Sort must be price-asc, price-desc, or popularity.');
   const pattern = search && `%${search.replace(/[!%_]/g, '!$&')}%`;
+  const { spaced, joined } = searchForms(search ?? '');
   const { rows } = await c.query(
     `SELECT p.*, c.name AS category, ${ratingColumns},
        COALESCE(s.units_sold, 0)::int AS units_sold
@@ -121,9 +132,13 @@ export async function listProducts(c, { category, q, sort }) {
      ${catalogSalesJoin}
      WHERE NOT p.archived AND NOT c.archived
        AND ($1::text IS NULL OR c.name = $1)
-       AND ($2::text IS NULL OR p.name ILIKE $2 ESCAPE '!' OR p.description ILIKE $2 ESCAPE '!')
+       AND ($2::text IS NULL OR EXISTS (
+         SELECT 1 FROM (VALUES (p.name::text), (p.description)) AS f(value)
+         WHERE f.value ILIKE $2 ESCAPE '!'
+            OR ($3 <> '' AND strpos(lower(regexp_replace(f.value, $5, ' ', 'g')), $3) > 0)
+            OR ($4 <> '' AND strpos(lower(regexp_replace(regexp_replace(f.value, $6, '', 'g'), $5, ' ', 'g')), $4) > 0)))
      ORDER BY ${orderBy}`,
-    [categoryName, pattern],
+    [categoryName, pattern, spaced, joined, searchBreaks, searchJoiners],
   );
   return rows.map(publicCatalogProduct);
 }
@@ -374,6 +389,30 @@ export async function setSeasonalPicks(c, productIds) {
   );
 }
 
+/**
+ * SCRUM-152: returns the stock to store for a Product Manager's change.
+ * `expected` is the stock their screen showed. The product row stays locked
+ * until the transaction ends, so a checkout, cancellation or refund cannot
+ * change the stock between this check and the update.
+ * - Stock not edited: keep the current stock, whatever was sold meanwhile.
+ * - Stock edited, but it is no longer what they saw: 409, nothing is saved.
+ */
+async function reviewedStock(c, id, stock, expected) {
+  const { rows } = await c.query(
+    `SELECT stock_quantity FROM products
+     WHERE code = $1 AND NOT archived FOR UPDATE`,
+    [id],
+  );
+  if (!rows.length) fail(404, 'Product not found.');
+  if (expected === undefined) return stock;
+  if (!Number.isSafeInteger(expected) || expected < 0)
+    fail(400, 'Expected stock must be a non-negative whole number.');
+  const current = rows[0].stock_quantity;
+  if (stock === expected) return current;
+  if (current !== expected) fail(409, stockChangedMessage(current));
+  return stock;
+}
+
 export async function saveProduct(c, body, editingId) {
   const fields = [
     'id',
@@ -423,14 +462,20 @@ export async function saveProduct(c, body, editingId) {
   if (error) fail(400, error);
   const categoryId = categories.find((r) => r.name === draft.category).id;
   if (editingId) {
-    const { rows } = await c.query(
+    const stock = await reviewedStock(
+      c,
+      editingId,
+      draft.stock,
+      body.expectedStock,
+    );
+    await c.query(
       `UPDATE products SET name=$2, category_id=$3, model=$4, serial_number=$5,
          description=$6, warranty_status=$7, distributor=$8, material=$9,
          stock_quantity=$10,
          detail_image = CASE WHEN image = $11 THEN detail_image ELSE NULL END,
          image=$11,
          cost = CASE WHEN $12 THEN $13::numeric ELSE cost END
-       WHERE code = $1 AND NOT archived RETURNING id`,
+       WHERE code = $1 AND NOT archived`,
       [
         editingId,
         draft.name,
@@ -441,13 +486,12 @@ export async function saveProduct(c, body, editingId) {
         draft.warranty,
         draft.distributor,
         draft.material,
-        draft.stock,
+        stock,
         draft.image,
         costGiven,
         draft.cost,
       ],
     );
-    if (!rows.length) fail(404, 'Product not found.');
   } else
     await c.query(
       `INSERT INTO products (code, name, category_id, model, serial_number,
@@ -477,14 +521,14 @@ export async function archiveProduct(c, id) {
   );
   if (!rowCount) fail(404, 'Product not found.');
 }
-export async function setStock(c, id, stock) {
+export async function setStock(c, id, stock, expected) {
   if (!Number.isSafeInteger(stock) || stock < 0 || stock > 1000000)
     fail(400, 'Stock must be a whole number between 0 and 1,000,000.');
-  const { rowCount } = await c.query(
-    'UPDATE products SET stock_quantity = $2 WHERE code = $1 AND NOT archived',
-    [id, stock],
-  );
-  if (!rowCount) fail(404, 'Product not found.');
+  const next = await reviewedStock(c, id, stock, expected);
+  await c.query('UPDATE products SET stock_quantity = $2 WHERE code = $1', [
+    id,
+    next,
+  ]);
 }
 export async function addCategory(c, rawName) {
   const name = text(rawName, 'Category', 60);
@@ -826,10 +870,17 @@ export async function updateProfile(c, user, body) {
   if (taken.rowCount) fail(409, 'This email is already registered.');
   if (typeof body.home !== 'string' || body.home.length > 500)
     fail(400, 'Home address must contain at most 500 characters.');
+  // Leaving taxId out keeps the saved one. Staff accounts have no tax ID.
+  const taxId =
+    body.taxId === undefined || user.role !== 'customer'
+      ? null
+      : taxIdText(body.taxId);
   const { rows } = await c.query(
-    `UPDATE users SET name = $2, email = $3, home_address = $4 WHERE id = $1
+    `UPDATE users SET name = $2, email = $3, home_address = $4,
+       tax_id = COALESCE($5, tax_id)
+     WHERE id = $1
      RETURNING ${USER_COLUMNS}`,
-    [user.id, name, email, body.home.trim()],
+    [user.id, name, email, body.home.trim(), taxId],
   );
   return publicUser(rows[0]);
 }

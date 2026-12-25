@@ -50,6 +50,7 @@ import {
   setStock,
   submitReview,
   text,
+  taxIdText,
   updateProfile,
   updateStatus,
   view,
@@ -263,12 +264,13 @@ export function createApp({
     if (body.role && body.role !== 'customer')
       fail(403, 'Self-registration creates customer accounts only.');
     const name = text(body.name, 'Name');
+    const taxId = taxIdText(body.taxId ?? '');
     const { rows } = await db.query(
-      `INSERT INTO users (id, email, name, role, password_hash)
-       VALUES ($1, $2, $3, 'customer', $4)
+      `INSERT INTO users (id, email, name, role, password_hash, tax_id)
+       VALUES ($1, $2, $3, 'customer', $4, $5)
        ON CONFLICT (email) DO NOTHING
        RETURNING id, name, email, home_address, tax_id, role`,
-      [`CU-${randomUUID()}`, email, name, passwordHash(password)],
+      [`CU-${randomUUID()}`, email, name, passwordHash(password), taxId],
     );
     if (!rows.length) fail(409, 'This email is already registered.');
     await bumpRevision();
@@ -331,7 +333,7 @@ export function createApp({
   mutation(
     '/api/manager/products/:id/stock',
     manager,
-    (c, r) => setStock(c, r.params.id, r.body?.stock),
+    (c, r) => setStock(c, r.params.id, r.body?.stock, r.body?.expectedStock),
     'patch',
   );
   mutation(

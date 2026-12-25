@@ -33,7 +33,7 @@ Browser checks used Safari and a separate temporary PostgreSQL cluster. Empty-fo
 
 No backend, shared business-rule or database files are changed. Login/registration use existing endpoints and HttpOnly server sessions; frontend routing is not authorization.
 
-The current register endpoint persists only name, email and password credentials. Course requirement 14 also requires tax ID and home address on customer records. This frontend saves the required home address immediately after account creation using the existing profile endpoint, but tax ID cannot currently be supplied/updated through the API. Completing tax-ID registration requires a coordinated backend contract change; SCRUM-53 must not be presented as completing that full course requirement. Government-ID collection beyond the specified tax ID should not be invented.
+The register endpoint persists name, email, password credentials and an optional tax ID (added in SCRUM-154). Course requirement 14 also requires a home address on customer records; this frontend saves it immediately after account creation using the existing profile endpoint. Government-ID collection beyond the specified tax ID should not be invented.
 
 Password reset, email verification and production staff provisioning remain unimplemented backend capabilities. Sales Manager and Support Agent screens are outside this task.
 

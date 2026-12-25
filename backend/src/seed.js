@@ -3,6 +3,7 @@ import { initialCategories } from '../../shared/catalog-rules.js';
 import { passwordHash } from './passwords.js';
 import { storeInvoice } from './invoices.js';
 import { setSeasonalPicks } from './service.js';
+import { seedCosts } from './seed-costs.js';
 
 // Local development/test accounts. Never seeded in production.
 export const demoAccounts = [
@@ -116,8 +117,8 @@ export async function seedDemoData(db) {
         `INSERT INTO products (code, category_id, name, model, serial_number,
            description, stock_quantity, price, warranty_status, distributor,
            material, image, detail_image, collection, popularity, list_price,
-           seed_rating, seed_rating_count)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+           seed_rating, seed_rating_count, cost)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
          RETURNING id`,
         [
           p.id,
@@ -138,6 +139,7 @@ export async function seedDemoData(db) {
           p.price,
           p.rating,
           p.ratingCount,
+          seedCosts[p.id] ?? null, // SCRUM-84: null = 50% rule
         ],
       );
       productIds.set(p.id, rows[0].id);
@@ -163,8 +165,8 @@ export async function seedDemoData(db) {
         const p = products.find((p) => p.id === item.id);
         await c.query(
           `INSERT INTO order_items (order_id, product_id, position, product_name,
-             product_image, quantity, unit_price)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+             product_image, quantity, unit_price, unit_cost)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
           [
             o.id,
             productIds.get(item.id),
@@ -173,6 +175,8 @@ export async function seedDemoData(db) {
             p.image,
             item.qty,
             item.price,
+            // Sale-time cost snapshot. null lets the database use 50% of the price.
+            seedCosts[item.id] ?? null,
           ],
         );
       }

@@ -63,7 +63,7 @@ All state-changing requests require JSON and `X-Takistir-Request: 1`. Same-origi
 | GET          | `/api/health`                                               | Public                                                                                                              |
 | GET          | `/api/state`                                                | Public catalog; private fields scoped to the current session                                                        |
 | POST         | `/api/auth/login`, `/api/auth/register`, `/api/auth/logout` | Session operations                                                                                                  |
-| PATCH        | `/api/profile`                                              | Signed-in account; name/email/address only                                                                          |
+| PATCH        | `/api/profile`                                              | Signed-in account; name/email/address/tax ID                                                                        |
 | POST         | `/api/manager/products`                                     | Product Manager                                                                                                     |
 | PUT / DELETE | `/api/manager/products/:id`                                 | Product Manager                                                                                                     |
 | PATCH        | `/api/manager/products/:id/stock`                           | Product Manager                                                                                                     |
@@ -86,7 +86,7 @@ Every change runs in one PostgreSQL transaction (`src/db.js`, `tx`); if any step
 ## Public catalog
 
 - `GET /api/categories` returns `{ data: [categoryName, ...] }`.
-- `GET /api/products` returns `{ data: [product, ...] }`. Optional parameters are `category` (exact category name), `q` (literal substring of name or description), and `sort` (`price-asc`, `price-desc`, or `popularity`). Sold-out products remain searchable with `available: false`.
+- `GET /api/products` returns `{ data: [product, ...] }`. Optional parameters are `category` (exact category name), `q` (text in the name or description; hyphens, apostrophes and spaces are treated alike, so `gold plated`, `gold-plated` and `goldplated` find the same products), and `sort` (`price-asc`, `price-desc`, or `popularity`). Sold-out products remain searchable with `available: false`.
 - `GET /api/products/:id` returns a product directly, including its current stock and availability. It returns 400 for malformed codes and 404 for missing or archived products.
 
 ## Cart (SCRUM-49)
