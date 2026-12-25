@@ -67,6 +67,47 @@ const send = (client, id, key, body) =>
 
 const claim = (client, id) => client(`${path}/${id}/claim`, { method: 'POST' });
 
+test('only the assigned agent can close a chat and retain its transcript', async (t) => {
+  const { db, client } = await fixture(t);
+  const customer = await client(buyer);
+  const guest = await client();
+  const support = await client(agent);
+  const other = await client(
+    await anotherUser(db, 'CLOSE-AGENT', 'support-agent'),
+  );
+  const id = await start(customer);
+  const close = (actor) => actor(`${path}/${id}/close`, { method: 'POST' });
+
+  assert.equal((await close(guest)).status, 401);
+  assert.equal((await close(customer)).status, 403);
+  assert.equal((await close(support)).status, 404);
+  assert.equal((await claim(support, id)).status, 204);
+  assert.equal((await close(other)).status, 404);
+  const posted = await send(customer, id, 'pre-close', 'My order has arrived.');
+  assert.equal(posted.status, 201);
+  const message = await posted.json();
+
+  const results = await Promise.all([close(support), close(support)]);
+  for (const result of results) {
+    assert.equal(result.status, 204);
+    assert.equal(await result.text(), '');
+  }
+  const assigned = await support(`${path}/assigned`);
+  assert.equal(assigned.status, 200);
+  assert.deepEqual(await assigned.json(), { conversations: [] });
+  assert.equal((await send(support, id, 'new', 'Thanks.')).status, 409);
+  assert.equal(
+    (await send(customer, id, 'pre-close', message.body)).status,
+    200,
+  );
+  for (const participant of [support, customer]) {
+    const history = await participant(`${path}/${id}/messages`);
+    assert.equal(history.status, 200);
+    assert.deepEqual((await history.json()).messages, [message]);
+  }
+  assert.equal((await other(`${path}/${id}/messages`)).status, 404);
+});
+
 test('the support queue exposes only queued IDs and timestamps to agents', async (t) => {
   const { db, client } = await fixture(t);
   const customer = await client(buyer);
