@@ -1,11 +1,6 @@
 import { useState } from 'react';
-import {
-  Button,
-  EmptyState,
-  Field,
-  Notice,
-  ProductArt,
-} from './components.jsx';
+import { ProfileForm } from './profile/ProfileForm.jsx';
+import { Button, EmptyState, Notice, ProductArt } from './components.jsx';
 import { displayDate, money, navigate, returnEligible } from './data.js';
 import { useStore } from './Store.jsx';
 import { useApiResource } from './use-api-resource.js';
@@ -42,9 +37,11 @@ export function AccountShell({ children, active }) {
             {[
               ['Profile', '/account'],
               ['Orders', '/orders'],
-              ['Wishlist', '/wishlist'],
               ...(user.role === 'customer'
-                ? [['Notifications', '/notifications']]
+                ? [
+                    ['Wishlist', '/wishlist'],
+                    ['Notifications', '/notifications'],
+                  ]
                 : []),
               ...(user.role === 'sales-manager'
                 ? [['Sales panel', '/sales-manager']]
@@ -77,50 +74,11 @@ export function AccountShell({ children, active }) {
 }
 
 export function Profile() {
-  const { user, updateProfile, busy } = useStore();
+  const { user } = useStore();
   return (
     <AccountShell active="Profile">
       <h1>Profile</h1>
-      {user && (
-        <form
-          className="panel form-stack"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            await updateProfile({
-              name: data.get('name'),
-              email: data.get('email'),
-              home: data.get('home'),
-            });
-          }}
-        >
-          <p className="muted">Account ID: {user.id}</p>
-          <Field
-            label="Full name"
-            name="name"
-            defaultValue={user.name}
-            autoComplete="name"
-            required
-          />
-          <Field
-            label="Email"
-            name="email"
-            type="email"
-            defaultValue={user.email}
-            autoComplete="email"
-            required
-          />
-          <Field
-            label="Home address"
-            name="home"
-            defaultValue={user.home}
-            autoComplete="street-address"
-          />
-          <Button type="submit" disabled={busy}>
-            Save changes
-          </Button>
-        </form>
-      )}
+      {user && <ProfileForm key={user.id} user={user} />}
     </AccountShell>
   );
 }

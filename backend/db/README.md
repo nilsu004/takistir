@@ -84,7 +84,8 @@ table constraints cannot catch on their own: active products in deleted
 categories, orders without items or placed by staff, returns for undelivered
 orders or for more units than were bought, approved returns without a refund
 (or refunds without an approved return), refunds that differ from the price
-paid, reviews without a delivered purchase, and prices above the list price.
+paid, reviews without a delivered purchase, prices that do not match the
+discount percentage, and discounts on products without a list price.
 An empty result means the data is consistent. Run it before a demo or after
 changing data by hand:
 

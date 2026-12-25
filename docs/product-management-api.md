@@ -8,7 +8,7 @@ The custom management pages are tracked separately in SCRUM-77.
 | POST   | `/api/manager/products`           | Create an unpriced product                             |
 | PUT    | `/api/manager/products/:id`       | Edit required fields; product code is immutable        |
 | DELETE | `/api/manager/products/:id`       | Archive without deleting purchase history              |
-| PATCH  | `/api/manager/products/:id/stock` | Set absolute stock with `{ "stock": 3 }`               |
+| PATCH  | `/api/manager/products/:id/stock` | Set stock with `{ "stock": 3, "expectedStock": 5 }`    |
 | POST   | `/api/manager/categories`         | Create/restore a category with `{ "name": "Anklets" }` |
 | DELETE | `/api/manager/categories/:name`   | Archive an empty category                              |
 
@@ -25,6 +25,19 @@ Stock must be an integer from 0 through 1,000,000. Images use the existing
 preview-image allowlist. Active categories are required. Removed product IDs
 and serials remain reserved. Price, discount and role fields are rejected (403);
 pricing belongs to the Sales Manager. Invalid fields receive 400 without writes.
+
+`expectedStock` is the stock the Product Manager saw before the change
+(SCRUM-152). `PUT` and the stock `PATCH` lock the product row and compare it with
+the stored stock, so a sale made while the form was open is never overwritten:
+
+- `stock` equals `expectedStock` (stock not edited): the other fields are saved
+  and the current stock is kept.
+- `stock` was edited and the stored stock is still `expectedStock`: it is saved.
+- `stock` was edited but the stored stock is different: `409` with
+  `Stock changed to 8. Review it and save again.`, and nothing is saved.
+
+The manager panel always sends it. Without `expectedStock` the API sets the
+absolute stock without this check. Creating a product ignores the field.
 
 The product save holds a shared row lock on its selected category until commit.
 Category removal locks the category for update before checking active products.

@@ -331,7 +331,7 @@ export function createApp({
   mutation(
     '/api/manager/products/:id/stock',
     manager,
-    (c, r) => setStock(c, r.params.id, r.body?.stock),
+    (c, r) => setStock(c, r.params.id, r.body?.stock, r.body?.expectedStock),
     'patch',
   );
   mutation(

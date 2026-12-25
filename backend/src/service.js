@@ -5,6 +5,10 @@ import { returnEligible } from '../../shared/order-rules.js';
 import {
   canTransition,
   productIdPattern,
+  searchBreaks,
+  searchForms,
+  searchJoiners,
+  stockChangedMessage,
   validateProduct,
 } from '../../shared/catalog-rules.js';
 
@@ -114,6 +118,7 @@ export async function listProducts(c, { category, q, sort }) {
   const orderBy = sort === undefined ? 'p.id' : catalogSort.get(sort);
   if (!orderBy) fail(400, 'Sort must be price-asc, price-desc, or popularity.');
   const pattern = search && `%${search.replace(/[!%_]/g, '!$&')}%`;
+  const { spaced, joined } = searchForms(search ?? '');
   const { rows } = await c.query(
     `SELECT p.*, c.name AS category, ${ratingColumns},
        COALESCE(s.units_sold, 0)::int AS units_sold
@@ -121,9 +126,13 @@ export async function listProducts(c, { category, q, sort }) {
      ${catalogSalesJoin}
      WHERE NOT p.archived AND NOT c.archived
        AND ($1::text IS NULL OR c.name = $1)
-       AND ($2::text IS NULL OR p.name ILIKE $2 ESCAPE '!' OR p.description ILIKE $2 ESCAPE '!')
+       AND ($2::text IS NULL OR EXISTS (
+         SELECT 1 FROM (VALUES (p.name::text), (p.description)) AS f(value)
+         WHERE f.value ILIKE $2 ESCAPE '!'
+            OR ($3 <> '' AND strpos(lower(regexp_replace(f.value, $5, ' ', 'g')), $3) > 0)
+            OR ($4 <> '' AND strpos(lower(regexp_replace(regexp_replace(f.value, $6, '', 'g'), $5, ' ', 'g')), $4) > 0)))
      ORDER BY ${orderBy}`,
-    [categoryName, pattern],
+    [categoryName, pattern, spaced, joined, searchBreaks, searchJoiners],
   );
   return rows.map(publicCatalogProduct);
 }
@@ -374,6 +383,30 @@ export async function setSeasonalPicks(c, productIds) {
   );
 }
 
+/**
+ * SCRUM-152: returns the stock to store for a Product Manager's change.
+ * `expected` is the stock their screen showed. The product row stays locked
+ * until the transaction ends, so a checkout, cancellation or refund cannot
+ * change the stock between this check and the update.
+ * - Stock not edited: keep the current stock, whatever was sold meanwhile.
+ * - Stock edited, but it is no longer what they saw: 409, nothing is saved.
+ */
+async function reviewedStock(c, id, stock, expected) {
+  const { rows } = await c.query(
+    `SELECT stock_quantity FROM products
+     WHERE code = $1 AND NOT archived FOR UPDATE`,
+    [id],
+  );
+  if (!rows.length) fail(404, 'Product not found.');
+  if (expected === undefined) return stock;
+  if (!Number.isSafeInteger(expected) || expected < 0)
+    fail(400, 'Expected stock must be a non-negative whole number.');
+  const current = rows[0].stock_quantity;
+  if (stock === expected) return current;
+  if (current !== expected) fail(409, stockChangedMessage(current));
+  return stock;
+}
+
 export async function saveProduct(c, body, editingId) {
   const fields = [
     'id',
@@ -423,14 +456,20 @@ export async function saveProduct(c, body, editingId) {
   if (error) fail(400, error);
   const categoryId = categories.find((r) => r.name === draft.category).id;
   if (editingId) {
-    const { rows } = await c.query(
+    const stock = await reviewedStock(
+      c,
+      editingId,
+      draft.stock,
+      body.expectedStock,
+    );
+    await c.query(
       `UPDATE products SET name=$2, category_id=$3, model=$4, serial_number=$5,
          description=$6, warranty_status=$7, distributor=$8, material=$9,
          stock_quantity=$10,
          detail_image = CASE WHEN image = $11 THEN detail_image ELSE NULL END,
          image=$11,
          cost = CASE WHEN $12 THEN $13::numeric ELSE cost END
-       WHERE code = $1 AND NOT archived RETURNING id`,
+       WHERE code = $1 AND NOT archived`,
       [
         editingId,
         draft.name,
@@ -441,13 +480,12 @@ export async function saveProduct(c, body, editingId) {
         draft.warranty,
         draft.distributor,
         draft.material,
-        draft.stock,
+        stock,
         draft.image,
         costGiven,
         draft.cost,
       ],
     );
-    if (!rows.length) fail(404, 'Product not found.');
   } else
     await c.query(
       `INSERT INTO products (code, name, category_id, model, serial_number,
@@ -477,14 +515,14 @@ export async function archiveProduct(c, id) {
   );
   if (!rowCount) fail(404, 'Product not found.');
 }
-export async function setStock(c, id, stock) {
+export async function setStock(c, id, stock, expected) {
   if (!Number.isSafeInteger(stock) || stock < 0 || stock > 1000000)
     fail(400, 'Stock must be a whole number between 0 and 1,000,000.');
-  const { rowCount } = await c.query(
-    'UPDATE products SET stock_quantity = $2 WHERE code = $1 AND NOT archived',
-    [id, stock],
-  );
-  if (!rowCount) fail(404, 'Product not found.');
+  const next = await reviewedStock(c, id, stock, expected);
+  await c.query('UPDATE products SET stock_quantity = $2 WHERE code = $1', [
+    id,
+    next,
+  ]);
 }
 export async function addCategory(c, rawName) {
   const name = text(rawName, 'Category', 60);
@@ -577,6 +615,18 @@ async function existingCheckout(c, user, key) {
   return rows[0]?.id;
 }
 
+export function checkoutProductCodes(items) {
+  if (!Array.isArray(items) || !items.length || items.length > 100)
+    fail(400, 'Your cart must contain 1–100 items.');
+  const ids = new Set();
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string' || ids.has(item.id))
+      fail(400, 'Duplicate or invalid cart item.');
+    ids.add(item.id);
+  }
+  return [...ids];
+}
+
 /**
  * Creates the order, decreases stock and records the successful payment in one
  * transaction. paymentKey is the client's payment attempt key (SCRUM-58);
@@ -587,25 +637,14 @@ export async function placeOrder(c, user, body, { paymentKey } = {}) {
   const key = text(body.key, 'Checkout key', 100);
   const prior = await existingCheckout(c, user, key);
   if (prior) return prior;
-  if (
-    !Array.isArray(body.items) ||
-    !body.items.length ||
-    body.items.length > 100
-  )
-    fail(400, 'Your cart must contain 1–100 items.');
-  const ids = new Set();
-  for (const item of body.items) {
-    if (!item || typeof item.id !== 'string' || ids.has(item.id))
-      fail(400, 'Duplicate or invalid cart item.');
-    ids.add(item.id);
-  }
+  const codes = checkoutProductCodes(body.items);
   // Lock the purchased products. Rows are locked in id order so two checkouts
   // with the same products in a different order cannot deadlock. A competing
   // checkout waits here and then sees the reduced stock.
   const { rows: locked } = await c.query(
     `SELECT id, code, name, image, price, cost, stock_quantity FROM products
      WHERE code = ANY($1) AND NOT archived ORDER BY id FOR UPDATE`,
-    [[...ids]],
+    [codes],
   );
   // The same key may have been committed by a parallel retry while we waited.
   const raced = await existingCheckout(c, user, key);
@@ -636,24 +675,29 @@ export async function placeOrder(c, user, body, { paymentKey } = {}) {
     fail(400, 'Delivery address must contain at most 600 characters.');
   const phone =
     address.phone == null ? null : text(address.phone, 'Delivery phone', 40);
-  for (const item of items)
-    await c.query(
-      'UPDATE products SET stock_quantity = stock_quantity - $2 WHERE id = $1',
-      [item.productId, item.qty],
-    );
   let id;
-  // Skip numbers already used (for example by imported orders).
   while (!id) {
     const n = (await c.query("SELECT nextval('order_number_seq') AS n")).rows[0]
       .n;
     const { rows } = await c.query(
       `INSERT INTO orders
          (id, customer_id, delivery_id, delivery_address, checkout_key, delivery_phone)
-       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING RETURNING id`,
+       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id`,
       [`TK-${n}`, user.id, `DL-TK-${n}`, line, key, phone],
     );
     id = rows[0]?.id;
+    if (!id) {
+      // A retry with different products may race without sharing a product lock.
+      // Otherwise, skip the occupied order number and try the next one.
+      const saved = await existingCheckout(c, user, key);
+      if (saved) return saved;
+    }
   }
+  for (const item of items)
+    await c.query(
+      'UPDATE products SET stock_quantity = stock_quantity - $2 WHERE id = $1',
+      [item.productId, item.qty],
+    );
   for (const [position, item] of items.entries())
     await c.query(
       `INSERT INTO order_items (order_id, product_id, position, product_name,

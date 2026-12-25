@@ -399,6 +399,33 @@ test('a bulk discount notifies each customer once per saved product across concu
   assert.match(second[0], /30\.00 TRY/);
   assert(first.includes(second[0]));
 });
+test('a delayed campaign retry preserves newer prices and does not notify twice', async (t) => {
+  const { sales, customer, guest, pricing } = await fixture(t);
+  await pricing(100);
+  assert.equal((await customer('/wishlist/items/TK-001', 'PUT')).status, 200);
+  const first = { ids: ['TK-001'], percent: 20, key: randomUUID() };
+  const latest = { ...first, percent: 40, key: randomUUID() };
+  for (const campaign of [first, latest, first]) {
+    assert.equal(
+      (await sales('/sales/discounts', 'POST', campaign)).status,
+      200,
+    );
+  }
+
+  const { products } = (await guest('/state')).body.state;
+  assert.equal(products.find((item) => item.id === 'TK-001').price, 60);
+  const { notifications } = (await customer('/state')).body.state;
+  assert.equal(notifications.length, 2);
+  assert.equal(
+    notifications.filter(({ message }) => message.includes('80.00 TRY')).length,
+    1,
+  );
+  assert.equal(
+    notifications.filter(({ message }) => message.includes('60.00 TRY')).length,
+    1,
+  );
+});
+
 test('invalid bulk discounts roll back all selected product updates and notifications', async (t) => {
   const { db, sales, pricing } = await fixture(t);
   await pricing(100);
@@ -645,6 +672,50 @@ test('reports book sales on sale date and refunds plus cost reversals on approva
     combined.totals.profit,
   );
 });
+test('a same-day partial refund reconciles cents without changing the issued invoice total', async (t) => {
+  const { db, sales, pricing, buy, returnFor } = await fixture(t);
+  await pricing(19.99, 7.31);
+  const id = await buy(3);
+  const { body: invoice } = await sales(`/orders/${id}/invoice`);
+  const request = await returnFor(id);
+  assert.equal(
+    (
+      await sales(`/sales/returns/${request}/receive`, 'POST', {
+        confirmed: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await sales(`/sales/returns/${request}/approve`, 'POST', {})).status,
+    200,
+  );
+  await db.query('UPDATE refunds SET approved_at=$1 WHERE return_id=$2', [
+    `${invoice.date}T12:00:00Z`,
+    request,
+  ]);
+
+  const report = await sales(range(invoice.date));
+  assert.equal(report.status, 200);
+  assert.equal(
+    report.body.invoices.find((entry) => entry.id === id)?.total,
+    59.97,
+  );
+  assert.deepEqual(report.body.totals, {
+    gross: 59.97,
+    cost: 21.93,
+    refunds: 19.99,
+    returnedCost: 7.31,
+    net: 39.98,
+    netCost: 14.62,
+    profit: 25.36,
+  });
+  assert.deepEqual(
+    report.body.series.map(({ date, profit }) => ({ date, profit })),
+    [{ date: invoice.date, profit: 25.36 }],
+  );
+});
+
 test('pending returns do not reduce revenue; cancelled orders remain labelled in invoices only', async (t) => {
   const { sales, customer, pricing, buy, returnFor } = await fixture(t);
   await pricing(100, 0);

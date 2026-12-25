@@ -4,7 +4,7 @@ import { useStore } from '../Store.jsx';
 import { useApiResource } from '../use-api-resource.js';
 import { ordersPath } from '../orders/orders-client.js';
 import { displayDate, money } from '../data.js';
-import { orderStatuses, productImages } from './model.js';
+import { orderStatuses, productImages, stockFromMessage } from './model.js';
 import { LookCollections } from './LookEditor.jsx';
 import './manager.css';
 
@@ -376,6 +376,9 @@ function Products() {
 function ProductForm({ product, onClose }) {
   const { categories, saveProduct } = useStore();
   const [error, setError] = useState('');
+  // The stock this form is based on: a sale can change it while the form is
+  // open (SCRUM-152). After a conflict it becomes the stock from the message.
+  const [seenStock, setSeenStock] = useState(product?.stock);
   const draft = product || { ...blankProduct, category: categories[0] || '' };
   return (
     <section className="panel manager-editor">
@@ -394,10 +397,12 @@ function ProductForm({ product, onClose }) {
               ...values,
               stock: Number(values.stock),
               cost: values.cost === '' ? null : Number(values.cost),
+              expectedStock: seenStock,
             },
             product?.id,
           );
           setError(result);
+          setSeenStock(stockFromMessage(result) ?? seenStock);
           if (!result) onClose();
         }}
       >
@@ -507,6 +512,7 @@ function Stock({ product }) {
           await updateStock(
             product.id,
             Number(new FormData(e.currentTarget).get('stock')),
+            product.stock,
           ),
         );
       }}

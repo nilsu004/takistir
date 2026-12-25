@@ -1,5 +1,12 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { conversation, createConversation } from './support-storage.js';
+import { agentConversations, customerContext } from './support-context.js';
+import {
+  claimConversation,
+  closeConversation,
+  conversation,
+  createConversation,
+  queuedConversations,
+} from './support-storage.js';
 import { fail, text } from './service.js';
 
 const messageFields =
@@ -61,9 +68,9 @@ async function sendMessage(c, principal, id, input) {
   }
   if (row.status === 'closed') fail(409, 'This conversation is closed.');
   const { rows } = await c.query(
-    `INSERT INTO support_messages(conversation_id,sender_kind,client_key,body)
-     VALUES ($1,$2,$3,$4) RETURNING ${messageFields}`,
-    [id, senderKind, key, body],
+    `INSERT INTO support_messages(conversation_id,sender_kind,sender_user_id,client_key,body)
+     VALUES ($1,$2,$3,$4,$5) RETURNING ${messageFields}`,
+    [id, senderKind, principal.user?.id ?? null, key, body],
   );
   return { message: rows[0], created: true };
 }
@@ -84,6 +91,37 @@ export function mountSupportChat(
       principal.guestTokenHash = issueGuestCookie(res);
     const id = await db.tx((c) => createConversation(c, principal));
     res.status(201).json({ id });
+  });
+
+  app.get(`${path}/queue`, async (req, res) => {
+    const rows = await queuedConversations(db, req.user);
+    res.json({
+      conversations: rows.map(({ id, created_at }) => ({
+        id,
+        createdAt: created_at,
+      })),
+    });
+  });
+
+  app.get(`${path}/assigned`, async (req, res) => {
+    res.json({ conversations: await agentConversations(db, req.user) });
+  });
+
+  app.post(`${path}/:id/claim`, async (req, res) => {
+    await db.tx((c) => claimConversation(c, req.user, req.params.id));
+    res.status(204).end();
+  });
+
+  app.post(`${path}/:id/close`, async (req, res) => {
+    const { user } = req;
+    if (user?.role !== 'support-agent')
+      fail(user ? 403 : 401, 'Support Agent access is required.');
+    await db.tx((c) => closeConversation(c, { user }, req.params.id));
+    res.status(204).end();
+  });
+
+  app.get(`${path}/:id/context`, async (req, res) => {
+    res.json(await db.tx((c) => customerContext(c, req.user, req.params.id)));
   });
 
   app.get(`${path}/:id/messages`, async (req, res) => {
