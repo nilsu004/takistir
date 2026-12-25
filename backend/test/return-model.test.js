@@ -70,13 +70,6 @@ test('foreign owners and mixed invalid selections cannot create partial return d
     { status: 409 },
   );
   await assert.rejects(
-    db.query(
-      "INSERT INTO return_requests(id,order_id,amount) VALUES ('duplicate',$1,1250)",
-      [id],
-    ),
-    { code: '23505' },
-  );
-  await assert.rejects(
     db.query('UPDATE return_request_items SET quantity=0 WHERE return_id=$1', [
       request.id,
     ]),
@@ -86,4 +79,44 @@ test('foreign owners and mixed invalid selections cannot create partial return d
     db.query("INSERT INTO return_request_items VALUES ('missing',-1,1)"),
     { code: '23503' },
   );
+});
+
+test('return availability counts multiple requests and releases rejected quantities', async (t) => {
+  const { db } = await freshDb(t);
+  const id = await buy(db, [
+    { id: 'TK-001', qty: 2 },
+    { id: 'TK-002', qty: 1 },
+  ]);
+  await db.query("UPDATE orders SET status='Delivered' WHERE id=$1", [id]);
+  await db.tx((c) => requestReturn(c, buyer, id, { 'TK-001': 1 }));
+  await db.query(
+    `INSERT INTO return_requests (id, order_id, amount) VALUES ('second-return', $1, 2140)`,
+    [id],
+  );
+  await db.query(
+    `INSERT INTO return_request_items (return_id, product_id, quantity)
+     SELECT 'second-return', id, 1 FROM products WHERE code IN ('TK-001', 'TK-002')`,
+  );
+
+  async function availability() {
+    const { rows } = await db.query(
+      `SELECT p.code, a.remaining_quantity
+       FROM order_item_return_availability a JOIN products p ON p.id = a.product_id
+       WHERE a.order_id = $1 ORDER BY p.code`,
+      [id],
+    );
+    return rows.map((row) => [row.code, Number(row.remaining_quantity)]);
+  }
+
+  assert.deepEqual(await availability(), [
+    ['TK-001', 0],
+    ['TK-002', 0],
+  ]);
+  await db.query(
+    "UPDATE return_requests SET status='Rejected' WHERE id='second-return'",
+  );
+  assert.deepEqual(await availability(), [
+    ['TK-001', 1],
+    ['TK-002', 1],
+  ]);
 });
