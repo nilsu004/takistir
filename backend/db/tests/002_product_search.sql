@@ -6,7 +6,9 @@ CREATE FUNCTION pg_temp.search_products(search_text TEXT)
 RETURNS TABLE (name VARCHAR, price NUMERIC, stock_quantity INTEGER)
 LANGUAGE sql AS $$
     WITH q AS (
-        SELECT '%' || regexp_replace(btrim(search_text, E' \t\r\n'), '([!%_])', '!\1', 'g') || '%' AS pattern
+        SELECT '%' || regexp_replace(btrim(search_text, E' \t\r\n'), '([!%_])', '!\1', 'g') || '%' AS pattern,
+               btrim(lower(regexp_replace(search_text, '[-‐‑‒–—''‘’.,:;/()"“”\s]+', ' ', 'g'))) AS spaced,
+               btrim(lower(regexp_replace(regexp_replace(search_text, '[-‐‑‒–—''‘’]+', '', 'g'), '[-‐‑‒–—''‘’.,:;/()"“”\s]+', ' ', 'g'))) AS joined
     )
     SELECT p.name, p.price, p.stock_quantity
     FROM products p
@@ -14,8 +16,12 @@ LANGUAGE sql AS $$
     CROSS JOIN q
     WHERE NOT p.archived
       AND NOT c.archived
-      AND (p.name ILIKE q.pattern ESCAPE '!'
-           OR p.description ILIKE q.pattern ESCAPE '!')
+      AND EXISTS (
+          SELECT 1 FROM (VALUES (p.name::text), (p.description)) AS f(value)
+          WHERE f.value ILIKE q.pattern ESCAPE '!'
+             OR (q.spaced <> '' AND strpos(lower(regexp_replace(f.value, '[-‐‑‒–—''‘’.,:;/()"“”\s]+', ' ', 'g')), q.spaced) > 0)
+             OR (q.joined <> '' AND strpos(lower(regexp_replace(regexp_replace(f.value, '[-‐‑‒–—''‘’]+', '', 'g'), '[-‐‑‒–—''‘’.,:;/()"“”\s]+', ' ', 'g')), q.joined) > 0)
+      )
     ORDER BY p.price ASC;
 $$;
 
@@ -85,7 +91,13 @@ BEGIN
     SELECT count(*) INTO n FROM pg_temp.search_products('Old Bracelet');
     ASSERT n = 0, 'Test 11 failed: archived product should not be found';
 
-    RAISE NOTICE 'All 11 search tests passed';
+    --hyphens and spaces are treated alike (SCRUM-146)
+    UPDATE products SET description = 'Zxqgold-plated brass' WHERE serial_number = 'TEST-0003';
+    SELECT count(*) INTO n FROM unnest(ARRAY['zxqgold plated', 'zxqgold-plated', 'zxqgoldplated']) AS t(term)
+    WHERE (SELECT count(*) FROM pg_temp.search_products(t.term)) = 1;
+    ASSERT n = 3, 'Test 12 failed: all three spellings should find the product';
+
+    RAISE NOTICE 'All 12 search tests passed';
 END $$;
 
 ROLLBACK;

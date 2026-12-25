@@ -124,6 +124,32 @@ export function publishedRating(product, reviews) {
   return { count, rating: count ? (sum / count).toFixed(1) : 'No ratings yet' };
 }
 
+// SCRUM-146: "gold plated", "gold-plated" and "goldplated" find the same
+// products. A hyphen or apostrophe is read both as a space and as nothing;
+// other punctuation is read as a space. Symbols such as % and _ keep their
+// meaning. listProducts and search_products.sql use the same patterns, so they
+// are written to be valid in both JavaScript and PostgreSQL.
+export const searchJoiners = "[-‐‑‒–—'‘’]+";
+export const searchBreaks = `[-‐‑‒–—'‘’.,:;/()"“”\\s]+`;
+export function searchForms(value) {
+  const spaced = (v) => v.replace(new RegExp(searchBreaks, 'g'), ' ').trim();
+  const lower = value.toLowerCase();
+  return {
+    literal: lower.trim(),
+    spaced: spaced(lower),
+    joined: spaced(lower.replace(new RegExp(searchJoiners, 'g'), '')),
+  };
+}
+function matchesSearch(value, wanted) {
+  const found = searchForms(value);
+  return (
+    value.toLowerCase().includes(wanted.literal) ||
+    // Only punctuation in the search leaves these empty: match it literally.
+    (wanted.spaced !== '' && found.spaced.includes(wanted.spaced)) ||
+    (wanted.joined !== '' && found.joined.includes(wanted.joined))
+  );
+}
+
 // Unpriced products remain discoverable, after priced products in either price order.
 export function catalogProducts(
   products,
@@ -135,7 +161,7 @@ export function catalogProducts(
     material = 'all',
   } = {},
 ) {
-  const search = query.trim().toLowerCase();
+  const search = searchForms(query);
   const metal =
     material === 'gold'
       ? /\bgold\b(?![-\s]+tone\b)/i
@@ -147,7 +173,7 @@ export function catalogProducts(
       (p) =>
         !p.archived &&
         (category === 'All accessories' || p.category === category) &&
-        `${p.name} ${p.description}`.toLowerCase().includes(search) &&
+        matchesSearch(`${p.name} ${p.description}`, search) &&
         (!metal || metal.test(p.material ?? '')) &&
         (availability !== 'in-stock' || p.stock > 0),
     )
