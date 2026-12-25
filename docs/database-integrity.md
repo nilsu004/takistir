@@ -64,6 +64,10 @@ for role guards or for real multi-session concurrency testing.
 - [Refunds (SCRUM-93)](refund-storage.md) — refund-atomicity.test.js
 - [Attachments (SCRUM-102)](support-attachment-storage.md) — support-storage.test.js
 - Financial hardening — financial-constraints.test.js
+- Permissions (SCRUM-106) — permissions.test.js calls every API route as a guest,
+  two customers and each staff role. A new route needs a rule in its table.
+- Mixed roles at once (SCRUM-106) — concurrent-roles.test.js runs purchases,
+  cancellations, refunds, product edits, campaigns and chat claims together.
 
 New tests use accessory fixtures and throwaway databases. They verify SQL
 constraints and injected failure rollback, including failure after an earlier
