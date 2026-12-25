@@ -16,6 +16,7 @@ import { Invoice, Login, Order, Orders, Profile } from './Account.jsx';
 import SalesManager, { Notifications } from './sales/SalesManager.jsx';
 import ProductManager from './manager/ProductManager.jsx';
 
+import AgentInbox from './AgentInbox.jsx';
 function Router() {
   const [hash, setHash] = useState(window.location.hash.slice(1) || '/');
   useEffect(() => {
@@ -33,6 +34,9 @@ function Router() {
   switch (section) {
     case undefined:
       page = <Home />;
+      break;
+    case 'support':
+      page = <AgentInbox />;
       break;
     case 'sales-manager':
       page = <SalesManager />;

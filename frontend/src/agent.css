@@ -1,0 +1,155 @@
+.desk header,
+.desk form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.desk > header {
+  margin-bottom: 22px;
+}
+.desk h1,
+.desk h2 {
+  margin: 0;
+  color: var(--wine);
+}
+.desk h2 {
+  font:
+    600 17px 'DM Sans',
+    sans-serif;
+}
+.desk button {
+  color: var(--wine);
+  font-weight: 600;
+  font-size: 14px;
+}
+.desk button:hover {
+  text-decoration: underline;
+}
+.desk button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.desk-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.25fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.desk-grid > aside,
+.desk-grid > section {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+  height: clamp(480px, 66vh, 800px);
+  overflow: auto;
+}
+.desk-grid aside > h2:not(:first-child) {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 20px;
+}
+.desk small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.84;
+  margin-top: 4px;
+}
+.desk-grid p {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.desk .desk-row {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-top: 10px;
+}
+.desk-row b {
+  display: block;
+  margin-top: 8px;
+}
+.desk-row[aria-pressed='true'],
+.desk-row:hover {
+  background: var(--blush);
+}
+.desk-empty {
+  grid-column: 2/-1;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+.desk-empty p {
+  max-width: 340px;
+}
+.desk-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.desk-thread [role='log'] {
+  flex: 1;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+  padding: 4px;
+}
+.desk-thread [role='log'] p {
+  width: fit-content;
+  max-width: 85%;
+  white-space: pre-wrap;
+  background: var(--cream);
+  border-radius: 14px 14px 14px 2px;
+  padding: 10px 16px;
+}
+.desk-thread [role='log'] .outgoing,
+.desk form button {
+  margin-left: auto;
+  background: var(--wine);
+  color: white;
+  border-radius: 14px 14px 2px 14px;
+}
+.desk-thread textarea {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  resize: vertical;
+  font: inherit;
+}
+.desk form button {
+  padding: 12px 18px;
+  border-radius: 24px;
+}
+.desk [role='alert'] {
+  color: #902138;
+}
+@media (max-width: 950px) {
+  .desk-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+  .desk-grid > aside:last-child {
+    grid-column: 1/-1;
+    height: auto;
+  }
+}
+@media (max-width: 680px) {
+  .desk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .desk-grid > aside:first-child {
+    height: auto;
+    max-height: 260px;
+  }
+  .desk-grid > .desk-empty {
+    grid-column: 1;
+    height: auto;
+  }
+  .desk h1 {
+    font-size: 32px;
+  }
+}
