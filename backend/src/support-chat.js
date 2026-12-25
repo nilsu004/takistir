@@ -27,7 +27,7 @@ function cursor(value) {
 }
 
 async function readMessages(c, principal, id, after) {
-  await conversation(c, principal, id);
+  const chat = await conversation(c, principal, id);
   const { rows } = await c.query(
     `SELECT ${messageFields} FROM support_messages
      WHERE conversation_id=$1 AND id>$2 ORDER BY id LIMIT $3`,
@@ -35,6 +35,7 @@ async function readMessages(c, principal, id, after) {
   );
   const messages = rows.slice(0, batchSize);
   return {
+    ...(chat.status === 'closed' && { closed: true }),
     messages,
     nextCursor: messages.at(-1)?.id ?? after,
     hasMore: rows.length > batchSize,
@@ -167,6 +168,10 @@ export function mountSupportChat(
             )
           )
             return res.end();
+        }
+        if (page.closed && !page.hasMore) {
+          res.write('event: closed\ndata: {}\n\n');
+          break;
         }
         after = page.nextCursor;
         if (Date.now() >= heartbeat) {
