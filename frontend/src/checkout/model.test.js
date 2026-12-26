@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateAddress, cartQuote, sameQuote } from './model.js';
+import {
+  validateAddress,
+  cartQuote,
+  cursorAfterDigits,
+  formatCardNumber,
+  formatExpiry,
+  sameQuote,
+} from './model.js';
 
 const address = {
   name: 'Deniz',
@@ -53,4 +60,46 @@ test('reviewed quotes ignore display order but detect quantity, price, availabil
       ),
     );
   assert(!sameQuote(quote, cartQuote({ items: [a, b], total: 51 })));
+});
+
+test('card numbers are grouped by four while typing', () => {
+  for (const [typed, shown] of [
+    ['', ''],
+    ['4242', '4242'],
+    ['42424', '4242 4'],
+    ['4242424242424242', '4242 4242 4242 4242'],
+    ['4242-4242-4242-4242', '4242 4242 4242 4242'],
+    ['4242 4242 4242 4242', '4242 4242 4242 4242'],
+    ['4242 ', '4242'],
+    ['42a4', '424'],
+    ['1'.repeat(25), '1111 1111 1111 1111 111'],
+  ])
+    assert.equal(formatCardNumber(typed), shown, typed);
+});
+
+test('the expiry slash follows the month and can be deleted', () => {
+  for (const [typed, shown] of [
+    ['', ''],
+    ['1', '1'],
+    ['12', '12/'],
+    ['12/3', '12/3'],
+    ['1230', '12/30'],
+    ['12 / 30', '12/30'],
+    ['12/2030', '12/30'],
+    ['5', '05/'],
+    ['05//', '05/'],
+    ['1/', '01/'],
+    ['12/301', '12/30'],
+  ])
+    assert.equal(formatExpiry(typed), shown, typed);
+  assert.equal(formatExpiry('12/', true), '12');
+  assert.equal(formatExpiry('12', true), '12');
+  assert.equal(formatExpiry('5', true), '5');
+});
+
+test('the cursor stays behind the same digits after formatting', () => {
+  assert.equal(cursorAfterDigits('4242 4242', 2, true), 2);
+  assert.equal(cursorAfterDigits('4242 4242', 4, true), 5);
+  assert.equal(cursorAfterDigits('4242 4242', 4, false), 4);
+  assert.equal(cursorAfterDigits('4242', 9, true), 4);
 });

@@ -34,3 +34,32 @@ export function sameQuote(first, second) {
     !!first && !!second && JSON.stringify(first) === JSON.stringify(second)
   );
 }
+
+// Card fields are formatted while typing, so the customer enters digits only.
+export function formatCardNumber(value) {
+  return value
+    .replace(/\D/g, '')
+    .slice(0, 19)
+    .replace(/(\d{4})(?=\d)/g, '$1 ');
+}
+export function formatExpiry(value, deleting = false) {
+  let digits = value.replace(/\D/g, '');
+  // A pasted or autofilled "12/2030" keeps the last two digits of the year.
+  if (digits.length === 6) digits = digits.slice(0, 2) + digits.slice(4);
+  // No month starts with 2-9, and "1/" can only be January.
+  if (!deleting && (/^[2-9]/.test(digits) || /^\s*1\s*\//.test(value)))
+    digits = `0${digits}`;
+  const month = digits.slice(0, 2);
+  const year = digits.slice(2, 4);
+  // Without this check, the slash would come back each time it is deleted.
+  return year || (month.length === 2 && !deleting) ? `${month}/${year}` : month;
+}
+// Where the cursor belongs after formatting: behind the same digits as before.
+export function cursorAfterDigits(value, count, skipSeparator) {
+  let index = 0;
+  for (let seen = 0; index < value.length && seen < count; index += 1)
+    if (/\d/.test(value[index])) seen += 1;
+  while (skipSeparator && index < value.length && /\D/.test(value[index]))
+    index += 1;
+  return index;
+}
