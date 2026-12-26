@@ -18,8 +18,13 @@ function formatInput(format) {
     const action = nativeEvent.inputType ?? '';
     const cursor = target.selectionStart;
     const atEnd = cursor === target.value.length;
-    const digits = target.value.slice(0, cursor).replace(/\D/g, '').length;
-    target.value = format(target.value, action.startsWith('delete'));
+    const deleting = action.startsWith('delete');
+    // Formatting the part before the cursor counts an added leading zero too.
+    const digits = format(target.value.slice(0, cursor), deleting).replace(
+      /\D/g,
+      '',
+    ).length;
+    target.value = format(target.value, deleting);
     const position = atEnd
       ? target.value.length
       : cursorAfterDigits(

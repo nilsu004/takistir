@@ -97,9 +97,24 @@ test('the expiry slash follows the month and can be deleted', () => {
   assert.equal(formatExpiry('5', true), '5');
 });
 
+test('editing the month keeps the year behind the slash', () => {
+  // 05/30 with one or both month digits deleted
+  assert.equal(formatExpiry('5/30', true), '5/30');
+  assert.equal(formatExpiry('0/30', true), '0/30');
+  assert.equal(formatExpiry('/30', true), '/30');
+  // typing a new month in front of the year
+  assert.equal(formatExpiry('1/30'), '1/30');
+  assert.equal(formatExpiry('12/30'), '12/30');
+  assert.equal(formatExpiry('7/30'), '07/30');
+  assert.equal(formatExpiry('105/30'), '10/30');
+});
+
 test('the cursor stays behind the same digits after formatting', () => {
   assert.equal(cursorAfterDigits('4242 4242', 2, true), 2);
   assert.equal(cursorAfterDigits('4242 4242', 4, true), 5);
   assert.equal(cursorAfterDigits('4242 4242', 4, false), 4);
   assert.equal(cursorAfterDigits('4242', 9, true), 4);
+  assert.equal(cursorAfterDigits('/30', 0, true), 0);
+  assert.equal(cursorAfterDigits('1/30', 1, true), 1);
+  assert.equal(cursorAfterDigits('12/30', 2, true), 3);
 });

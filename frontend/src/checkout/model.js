@@ -43,14 +43,20 @@ export function formatCardNumber(value) {
     .replace(/(\d{4})(?=\d)/g, '$1 ');
 }
 export function formatExpiry(value, deleting = false) {
-  let digits = value.replace(/\D/g, '');
-  // A pasted or autofilled "12/2030" keeps the last two digits of the year.
-  if (digits.length === 6) digits = digits.slice(0, 2) + digits.slice(4);
+  const [first, ...rest] = value.split('/');
+  let month = first.replace(/\D/g, '');
+  let year = rest.join('').replace(/\D/g, '');
   // No month starts with 2-9, and "1/" can only be January.
-  if (!deleting && (/^[2-9]/.test(digits) || /^\s*1\s*\//.test(value)))
-    digits = `0${digits}`;
-  const month = digits.slice(0, 2);
-  const year = digits.slice(2, 4);
+  if (
+    !deleting &&
+    (/^[2-9]/.test(month) || (month === '1' && rest.length && !year))
+  )
+    month = `0${month}`;
+  // Editing the month never changes a year that is already behind the slash.
+  if (!year) year = month.slice(2);
+  month = month.slice(0, 2);
+  // A pasted or autofilled "12/2030" keeps the last two digits of the year.
+  year = year.length === 4 ? year.slice(2) : year.slice(0, 2);
   // Without this check, the slash would come back each time it is deleted.
   return year || (month.length === 2 && !deleting) ? `${month}/${year}` : month;
 }
@@ -59,7 +65,14 @@ export function cursorAfterDigits(value, count, skipSeparator) {
   let index = 0;
   for (let seen = 0; index < value.length && seen < count; index += 1)
     if (/\d/.test(value[index])) seen += 1;
-  while (skipSeparator && index < value.length && /\D/.test(value[index]))
+  // With fewer than two digits the month is not complete ("1/30"), so the
+  // cursor stays in front of the slash.
+  while (
+    skipSeparator &&
+    count > 1 &&
+    index < value.length &&
+    /\D/.test(value[index])
+  )
     index += 1;
   return index;
 }
