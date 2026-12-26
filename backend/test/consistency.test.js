@@ -174,8 +174,8 @@ test('stock ledger: seed stock − bought + cancelled + approved returns', async
     selected: { 'TK-001': 2 },
   });
   assert.equal(ret.status, 200);
-  const returnId = ret.body.state.orders.find((o) => o.id === a).returnRequest
-    .id;
+  const returnId = ret.body.state.orders.find((o) => o.id === a)
+    .returnRequests[0].id;
   assert.equal(
     (
       await sales(`/sales/returns/${returnId}/receive`, 'POST', {

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
+import { returnableItems } from '../data.js';
 import { returnSelection } from './return-selection.js';
 
 const vite = await createServer({
@@ -67,7 +68,7 @@ test('managers, guests and other customers cannot start either action', () => {
   }
 });
 
-test('only delivered orders through day 30 with no previous request allow a return', (t) => {
+test('only delivered orders through day 30 allow a return', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 18) });
   for (const day of [0, 30])
     assert.match(actions({ date: daysAgo(day) }), /Request a return/);
@@ -78,20 +79,68 @@ test('only delivered orders through day 30 with no previous request allow a retu
     { status: 'Processing' },
     { status: 'In transit' },
     { status: 'Cancelled' },
-    { returnRequest: { status: 'Rejected' } },
-    { returnRequest: { status: 'Awaiting item' } },
   ])
     assert.doesNotMatch(actions(fields), /Request a return/);
 });
 
 test('return starts with no selections, bounded quantities and submit disabled', () => {
-  const html = render(ReturnForm, { order });
+  const html = render(ReturnForm, { order, items: order.items });
   assert.doesNotMatch(html, /checked=""/);
   assert.match(html, /Select at least one item/);
   assert.match(html, /<select[^>]*Quantity for Pearl[^>]*disabled/);
   assert.match(html, /<option value="3">3/);
   assert.doesNotMatch(html, /<option value="4"/);
   assert.match(html, /<button[^>]*type="submit"[^>]*disabled/);
+});
+
+test('the return button stays while items remain and hides when every item was requested', () => {
+  const request = (status, ...items) => ({ id: 'R-' + status, status, items });
+  const one = [request('Approved', { id: 'A', qty: 2 })];
+  // Two of three A are used; one A and B are left.
+  assert.deepEqual(
+    returnableItems({ ...order, returnRequests: one }).map((i) => [
+      i.id,
+      i.qty,
+    ]),
+    [
+      ['A', 1],
+      ['B', 1],
+    ],
+  );
+  assert.match(actions({ returnRequests: one }), /Request a return/);
+  assert.match(
+    actions({ returnRequests: one, date: daysAgo(31) }),
+    /outside that window/,
+  );
+
+  // A rejected item stays closed, the other item does not.
+  const rejected = [request('Rejected', { id: 'B', qty: 1 }), ...one];
+  assert.deepEqual(
+    returnableItems({ ...order, returnRequests: rejected }).map((i) => i.id),
+    ['A'],
+  );
+
+  const all = [request('Awaiting item', { id: 'A', qty: 1 }), ...rejected];
+  assert.deepEqual(returnableItems({ ...order, returnRequests: all }), []);
+  for (const date of [daysAgo(0), daysAgo(31)])
+    assert.doesNotMatch(
+      actions({ returnRequests: all, date }),
+      /Request a return|outside that window/,
+    );
+});
+
+test('the return form offers only the remaining items and quantities', () => {
+  const returnRequests = [
+    { id: 'R-1', status: 'Rejected', items: [{ id: 'B', qty: 1 }] },
+    { id: 'R-2', status: 'Awaiting item', items: [{ id: 'A', qty: 1 }] },
+  ];
+  const html = render(ReturnForm, {
+    order,
+    items: returnableItems({ ...order, returnRequests }),
+  });
+  assert.match(html, /2 can be returned/);
+  assert.match(html, /<option value="2">2/);
+  assert.doesNotMatch(html, /<option value="3"|Ring|one request per order/);
 });
 
 test('partial returns use purchased prices in cents and reject the whole invalid selection', () => {

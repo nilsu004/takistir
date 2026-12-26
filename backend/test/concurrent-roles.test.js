@@ -94,7 +94,9 @@ async function store(t) {
       selected: { [PRODUCT]: qty },
     });
     assert.equal(r.status, 200);
-    const { returnRequest } = r.body.state.orders.find((o) => o.id === id);
+    const [returnRequest] = r.body.state.orders.find(
+      (o) => o.id === id,
+    ).returnRequests;
     const path = `/sales/returns/${returnRequest.id}`;
     assert.equal(
       (await sales(`${path}/receive`, 'POST', { confirmed: true })).status,

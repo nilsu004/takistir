@@ -136,8 +136,8 @@ test('final demo: guest cart survives login and the paid invoice survives delive
     method: 'POST',
     body: { selected: { [productId]: 1 } },
   });
-  const returnId = state.orders.find((entry) => entry.id === id).returnRequest
-    .id;
+  const returnId = state.orders.find((entry) => entry.id === id)
+    .returnRequests[0].id;
   const salesReturn = `/sales/returns/${returnId}`;
   await sales.json(`${salesReturn}/approve`, { method: 'POST', status: 409 });
   await sales.json(`${salesReturn}/receive`, {
@@ -147,7 +147,7 @@ test('final demo: guest cart survives login and the paid invoice survives delive
   await sales.json(`${salesReturn}/approve`, { method: 'POST' });
   const updated = (await buyer.json('/state')).state;
   assert.equal(
-    updated.orders.find((entry) => entry.id === id).returnRequest.status,
+    updated.orders.find((entry) => entry.id === id).returnRequests[0].status,
     'Approved',
   );
   assert.ok(

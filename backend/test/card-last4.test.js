@@ -145,7 +145,7 @@ test('the invoice and the refund email show the card that was used', async (t) =
   await customer(`/orders/${id}/returns`, 'POST', {
     selected: { 'TK-001': 1 },
   });
-  const { returnRequest } = await order(id);
+  const [returnRequest] = (await order(id)).returnRequests;
   for (const [action, body] of [
     ['receive', { confirmed: true }],
     ['approve', {}],

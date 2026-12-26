@@ -3,10 +3,18 @@ import { Button, Notice } from '../components.jsx';
 import { money, returnEligible } from '../data.js';
 import { returnSelection } from './return-selection.js';
 
-export function ReturnForm({ order, onSubmit, onClose, pending, error }) {
+// items holds only what can still be returned, with the quantity left.
+export function ReturnForm({
+  order,
+  items,
+  onSubmit,
+  onClose,
+  pending,
+  error,
+}) {
   const [selected, setSelected] = useState({});
   const [expired, setExpired] = useState(false);
-  const selection = returnSelection(order.items, selected);
+  const selection = returnSelection(items, selected);
 
   function change(id, qty) {
     const next = { ...selected };
@@ -34,10 +42,10 @@ export function ReturnForm({ order, onSubmit, onClose, pending, error }) {
     >
       <h2 id="return-title">Select items to return</h2>
       <p>
-        You can submit one request per order within 30 days of purchase. Include
-        all items you want to return now.
+        You can return items within 30 days of purchase. Each item can be
+        requested only once, even if the store rejects that request.
       </p>
-      {order.items.map((item, index) => {
+      {items.map((item, index) => {
         const checked = Object.hasOwn(selected, item.id);
         const name = item.name || item.id;
         return (
@@ -55,7 +63,7 @@ export function ReturnForm({ order, onSubmit, onClose, pending, error }) {
               <span>
                 {name}
                 <small>
-                  {money(item.price)} each · {item.qty} purchased
+                  {money(item.price)} each · {item.qty} can be returned
                 </small>
               </span>
             </label>

@@ -65,6 +65,8 @@ test('foreign owners and mixed invalid selections cannot create partial return d
     await db.query('SELECT * FROM return_requests WHERE order_id=$1', [id])
   ).rows[0];
   assert.equal(request.amount, 1250);
+  // The second unit can still be requested, a third one was never bought.
+  await db.tx((c) => requestReturn(c, buyer, id, { 'TK-001': 1 }));
   await assert.rejects(
     db.tx((c) => requestReturn(c, buyer, id, { 'TK-001': 1 })),
     { status: 409 },

@@ -30,6 +30,10 @@ The same order shape as in `/api/state`, plus:
   later price changes never change it)
 - `completed`: `true` when the status is `Delivered`
 
+`returnRequests` lists every return request of the order, newest first, each
+with `id`, `status`, `reason`, `receivedAt`, `items` and `amount`. It is empty
+when nothing was requested.
+
 ```json
 {
   "id": "TK-1025",
@@ -43,9 +47,28 @@ The same order shape as in `/api/state`, plus:
   ],
   "total": 2500,
   "address": "Ada Kaya · Çiçek Sok. No: 4, İzmir 35000",
-  "deliveryPhone": "+90 555 000 11 22"
+  "deliveryPhone": "+90 555 000 11 22",
+  "returnRequests": []
 }
 ```
+
+### Return requests (SCRUM-155)
+
+`POST /api/orders/:id/returns` with `{ "selected": { "TK-001": 1 } }` opens a
+request for the owning customer. The order must be Delivered and at most 30
+days old (UTC, day 30 included). An order can have several requests, also while
+an earlier one is open, but each purchased unit can be requested only once.
+This includes rejected requests: a rejected unit stays closed, the other items
+of the order do not.
+
+| Selection                                                 | Result |
+| --------------------------------------------------------- | ------ |
+| Items not in the order, or more units than were purchased | 400    |
+| More units than are left after the earlier requests       | 409    |
+| Order not Delivered, or purchased more than 30 days ago   | 409    |
+
+One wrong line refuses the whole request. The order row is locked, so two
+simultaneous requests cannot return the same unit twice.
 
 ### Delivery (Product Manager)
 

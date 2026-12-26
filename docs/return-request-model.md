@@ -28,8 +28,8 @@ erDiagram
 `requestReturn(c, req.user, orderId, selected)` runs inside `db.tx` and locks
 the owner's order. Only a Delivered order bought 0–30 UTC calendar days ago
 qualifies, with day 30 included. Future/older dates, other owners and
-non-Delivered orders are rejected. The service currently checks for an existing
-request under the order lock.
+non-Delivered orders are rejected. Under the order lock the service refuses more
+units than `remaining_quantity` (below) with 409.
 
 For `selected={"TK-001":1}`, the service resolves the code against that order's
 paid lines. Every selected quantity must be an integer in 1..purchased quantity;
@@ -43,8 +43,8 @@ Migration 021 allows multiple requests and exposes the SCRUM-155 quantity
 calculation. For each paid line, `remaining_quantity` subtracts quantities in
 every request, including rejected ones. Each requested unit uses its allowance
 permanently.
-The service can read the view under its existing order lock before validating
-and inserting all selected items in the same transaction. The consistency check
+The service reads the view under its order lock before validating and inserting
+all selected items in the same transaction. The consistency check
 flags negative availability. PostgreSQL returns `remaining_quantity` as `bigint`.
 
 ```sql

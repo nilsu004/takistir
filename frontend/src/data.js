@@ -3,7 +3,7 @@ export const money = (amount) =>
   amount === null
     ? 'Price pending'
     : `${new Intl.NumberFormat('en-GB').format(amount)} TRY`;
-export { returnEligible } from '../../shared/order-rules.js';
+export { returnEligible, returnableItems } from '../../shared/order-rules.js';
 
 export const displayDate = (date) =>
   new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', {

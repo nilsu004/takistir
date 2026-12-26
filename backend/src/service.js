@@ -164,15 +164,16 @@ export async function getProduct(c, id) {
   return publicCatalogProduct(rows[0]);
 }
 
-/** Orders with their items and return requests, in the API's shape. */
+/**
+ * Orders with their items and return requests, in the API's shape. An order
+ * can have several return requests, newest first (SCRUM-155).
+ */
 export async function loadOrders(c, whereSql, params) {
   const { rows: orders } = await c.query(
     `SELECT o.*, COALESCE(v.customer_name, u.name) AS customer_name,
-       COALESCE(v.customer_email, u.email) AS customer_email,
-       r.id AS return_id, r.status AS return_status, r.amount AS return_amount, r.rejection_reason, r.received_at
+       COALESCE(v.customer_email, u.email) AS customer_email
      FROM orders o JOIN users u ON u.id=o.customer_id
      LEFT JOIN invoices v ON v.order_id = o.id
-     LEFT JOIN return_requests r ON r.order_id = o.id
      WHERE ${whereSql} ORDER BY o.seq DESC`,
     params,
   );
@@ -184,12 +185,19 @@ export async function loadOrders(c, whereSql, params) {
      WHERE i.order_id = ANY($1) ORDER BY i.order_id, i.position`,
     [ids],
   );
+  const { rows: requests } = await c.query(
+    `SELECT id, order_id, status, amount, rejection_reason, received_at
+     FROM return_requests WHERE order_id = ANY($1)
+     ORDER BY created_at DESC, id`,
+    [ids],
+  );
   const { rows: returned } = await c.query(
-    `SELECT r.order_id, p.code, ri.quantity
+    `SELECT ri.return_id, p.code, ri.quantity
      FROM return_request_items ri
      JOIN return_requests r ON r.id = ri.return_id
      JOIN products p ON p.id = ri.product_id
-     WHERE r.order_id = ANY($1)`,
+     WHERE r.order_id = ANY($1)
+     ORDER BY ri.product_id`,
     [ids],
   );
   return orders.map((o) => {
@@ -214,23 +222,21 @@ export async function loadOrders(c, whereSql, params) {
       address: o.delivery_address,
       ...(o.delivery_phone ? { deliveryPhone: o.delivery_phone } : {}),
       ...(o.tracking_number ? { tracking: o.tracking_number } : {}),
-      ...(o.return_id
-        ? {
-            returnRequest: {
-              id: o.return_id,
-              status: o.return_status,
-              reason: o.rejection_reason,
-              receivedAt: o.received_at,
-              items: returned
-                .filter((r) => r.order_id === o.id)
-                .map((r) => ({
-                  ...orderItems.find((i) => i.id === r.code),
-                  qty: r.quantity,
-                })),
-              amount: o.return_amount,
-            },
-          }
-        : {}),
+      returnRequests: requests
+        .filter((r) => r.order_id === o.id)
+        .map((r) => ({
+          id: r.id,
+          status: r.status,
+          reason: r.rejection_reason,
+          receivedAt: r.received_at,
+          items: returned
+            .filter((i) => i.return_id === r.id)
+            .map((i) => ({
+              ...orderItems.find((line) => line.id === i.code),
+              qty: i.quantity,
+            })),
+          amount: r.amount,
+        })),
     };
   });
 }
@@ -811,17 +817,16 @@ export async function submitReview(c, user, body) {
     ],
   );
 }
+/**
+ * Opens a return request for the selected items (requirement 16). An order can
+ * have several requests (SCRUM-155), but each purchased unit can be requested
+ * only once, whatever the outcome: a rejected unit stays closed. The order row
+ * is locked, so simultaneous requests cannot take the same unit twice.
+ */
 export async function requestReturn(c, user, id, selected) {
   customer(user);
   const order = await orderFor(c, user, id, { lock: true });
-  const hasRequest = await c.query(
-    'SELECT 1 FROM return_requests WHERE order_id = $1',
-    [id],
-  );
-  if (
-    !returnEligible({ status: order.status, date: order.order_date }) ||
-    hasRequest.rowCount
-  )
+  if (!returnEligible({ status: order.status, date: order.order_date }))
     fail(409, 'This order is not eligible for a new return request.');
   if (
     !selected ||
@@ -831,8 +836,12 @@ export async function requestReturn(c, user, id, selected) {
   )
     fail(400, 'Select items to return.');
   const { rows: orderItems } = await c.query(
-    `SELECT p.code, i.product_id, i.quantity, i.unit_price
-     FROM order_items i JOIN products p ON p.id = i.product_id
+    `SELECT p.code, i.product_id, i.product_name, i.quantity, i.unit_price,
+            a.remaining_quantity::INT AS remaining
+     FROM order_items i
+     JOIN order_item_return_availability a
+       ON a.order_id = i.order_id AND a.product_id = i.product_id
+     JOIN products p ON p.id = i.product_id
      WHERE i.order_id = $1`,
     [id],
   );
@@ -840,11 +849,19 @@ export async function requestReturn(c, user, id, selected) {
     const item = orderItems.find((i) => i.code === code);
     if (!item || !Number.isInteger(qty) || qty < 1 || qty > item.quantity)
       fail(400, 'Invalid return quantity.');
-    return { productId: item.product_id, qty, price: item.unit_price };
+    return { ...item, qty };
   });
+  for (const { product_name: name, remaining, qty } of items)
+    if (qty > remaining)
+      fail(
+        409,
+        remaining
+          ? `Only ${remaining} of ${name} can still be returned.`
+          : `A return was already requested for ${name}.`,
+      );
   // Refund at the price actually paid (requirement 16), in exact cents.
   const cents = items.reduce(
-    (sum, i) => sum + Math.round(i.price * 100) * i.qty,
+    (sum, i) => sum + Math.round(i.unit_price * 100) * i.qty,
     0,
   );
   const returnId = `R-${randomUUID()}`;
@@ -855,7 +872,7 @@ export async function requestReturn(c, user, id, selected) {
   for (const item of items)
     await c.query(
       'INSERT INTO return_request_items (return_id, product_id, quantity) VALUES ($1,$2,$3)',
-      [returnId, item.productId, item.qty],
+      [returnId, item.product_id, item.qty],
     );
 }
 export async function updateProfile(c, user, body) {

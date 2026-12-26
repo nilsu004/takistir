@@ -75,7 +75,7 @@ test('a selective return refunds only the chosen items at the price paid', async
     selected: { 'TK-001': 1 },
   });
   assert.equal(r.status, 200);
-  assert.equal((await order(id)).returnRequest.amount, paid);
+  assert.equal((await order(id)).returnRequests[0].amount, paid);
 });
 
 test('return selections must name purchased items in valid quantities', async (t) => {
@@ -103,6 +103,6 @@ test('return selections must name purchased items in valid quantities', async (t
     );
   assert.equal((await ask({ 'TK-001': 1 }, other)).status, 404);
   assert.equal((await ask({ 'TK-001': 1 }, guest)).status, 401);
-  // A refused request leaves the order open for one valid request.
+  // A refused request does not use up any item.
   assert.equal((await ask({ 'TK-001': 2 })).status, 200);
 });
