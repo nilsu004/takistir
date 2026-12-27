@@ -177,3 +177,13 @@ test('the demo data has a delivered order that can be returned', async (t) => {
   );
   assert.equal(returnEligible(rows[0]), true);
 });
+
+test('the demo data has a delivered order outside the return window', async (t) => {
+  const { db } = await freshDb(t);
+
+  const { rows } = await db.query(
+    "SELECT status, order_date AS date FROM orders WHERE id = 'TK-0930'",
+  );
+  assert.equal(rows[0].status, 'Delivered');
+  assert.equal(returnEligible(rows[0]), false);
+});

@@ -24,7 +24,7 @@ Yönetici girişinden sonra panel açılır. Panelden **View storefront**, müş
 
 ## Demo öncesi temiz kurulum
 
-Örnek siparişlerin tarihi, veritabanının kurulduğu güne göre hesaplanır (1-25 gün önce). Rapor ve iade akışının dolu görünmesi için demodan birkaç gün önce sıfırdan kur: uygulamayı durdur, `backend/data/postgres` klasörünü sil, `npm run dev` ile yeniden başlat. Bu işlem yereldeki tüm verileri siler.
+Örnek siparişlerin tarihi, veritabanının kurulduğu güne göre hesaplanır (1-25 gün önce). `TK-0930` ise bilerek 45 gün öncesidir: 30 günlük iade süresi geçtiği için iade edilemez. Rapor ve iade akışının dolu görünmesi için demodan birkaç gün önce sıfırdan kur: uygulamayı durdur, `backend/data/postgres` klasörünü sil, `npm run dev` ile yeniden başlat. Bu işlem yereldeki tüm verileri siler.
 
 ## İncelenebilen akışlar
 
