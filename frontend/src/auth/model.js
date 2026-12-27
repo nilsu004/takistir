@@ -48,6 +48,10 @@ export function validateCredentials({
   };
 }
 
+export function canShop(user) {
+  return !user || user.role === 'customer';
+}
+
 export function safeDestination(next) {
   if (typeof next !== 'string' || /[\\#\u0000-\u0020]/.test(next))
     return '/account';

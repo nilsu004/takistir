@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { ProfileForm } from './profile/ProfileForm.jsx';
-import { Button, EmptyState, Notice, ProductArt } from './components.jsx';
+import {
+  Button,
+  EmptyState,
+  MissingOrder,
+  Notice,
+  ProductArt,
+} from './components.jsx';
 import {
   displayDate,
   money,
@@ -42,9 +48,9 @@ export function AccountShell({ children, active }) {
           <nav aria-label="Account pages">
             {[
               ['Profile', '/account'],
-              ['Orders', '/orders'],
               ...(user.role === 'customer'
                 ? [
+                    ['Orders', '/orders'],
                     ['Wishlist', '/wishlist'],
                     ['Notifications', '/notifications'],
                   ]
@@ -97,8 +103,18 @@ export function Orders() {
   const [filter, setFilter] = useState('All');
   const { data, loading, error } = useApiResource(
     ordersPath('/orders', { status: filter }),
-    user?.id,
+    user?.role === 'customer' ? user.id : null,
   );
+  if (user && user.role !== 'customer')
+    return (
+      <AccountShell>
+        <EmptyState
+          title="Order history is for customers"
+          action="My account"
+          href="#/account"
+        />
+      </AccountShell>
+    );
   const orders = data || [];
   return (
     <AccountShell active="Orders">
@@ -174,12 +190,25 @@ export function Orders() {
   );
 }
 
+function OrderAccessDenied() {
+  return (
+    <main className="container page">
+      <EmptyState
+        title="Customer or manager access required"
+        href="#/account"
+        action="My account"
+      />
+    </main>
+  );
+}
+
 export function Order({ id }) {
   const { user, allProducts: products } = useStore();
   const { data, loading, error, reload } = useApiResource(
     `/orders/${encodeURIComponent(id)}`,
-    user?.id,
+    user?.role === 'support-agent' ? null : user?.id,
   );
+  if (user?.role === 'support-agent') return <OrderAccessDenied />;
   const order = data;
   if (loading)
     return (
@@ -196,18 +225,16 @@ export function Order({ id }) {
   if (!order)
     return (
       <AccountShell active="Orders">
-        <EmptyState
-          title="Order not found"
-          action="View orders"
-          href="#/orders"
-        />
+        <MissingOrder user={user} title="Order not found" />
       </AccountShell>
     );
   return (
     <AccountShell active="Orders">
-      <a className="text-button" href="#/orders">
-        ← Order history
-      </a>
+      {user.role === 'customer' && (
+        <a className="text-button" href="#/orders">
+          ← Order history
+        </a>
+      )}
       <div className="page-heading order-heading">
         <h1>Order #{id}</h1>
         <span className="badge">{order.status}</span>
@@ -246,7 +273,7 @@ export function Order({ id }) {
               <div>
                 <a href={`#/product/${item.id}`}>{product.name}</a>
                 <p className="muted">Quantity: {item.qty}</p>
-                {order.status === 'Delivered' && (
+                {user.role === 'customer' && order.status === 'Delivered' && (
                   <a className="text-button" href={`#/product/${item.id}`}>
                     Rate and review
                   </a>
@@ -316,10 +343,19 @@ export function Order({ id }) {
 
 export function Invoice({ id }) {
   const { user } = useStore();
-  const resource = useApiResource(
+  const { data, loading, error } = useApiResource(
     `/orders/${encodeURIComponent(id)}/invoice`,
-    user?.id,
+    user?.role === 'support-agent' ? null : user?.id,
   );
   if (!user) return <AccountShell active="Orders" />;
-  return <InvoiceDocument id={id} user={user} {...resource} />;
+  if (user.role === 'support-agent') return <OrderAccessDenied />;
+  return (
+    <InvoiceDocument
+      id={id}
+      user={user}
+      data={data}
+      loading={loading}
+      error={error}
+    />
+  );
 }

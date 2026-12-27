@@ -1,4 +1,4 @@
-import { EmptyState, Notice } from '../components.jsx';
+import { MissingOrder, Notice } from '../components.jsx';
 import { displayDate, money } from '../data.js';
 
 export function InvoiceDocument({ id, user, data: invoice, loading, error }) {
@@ -11,11 +11,7 @@ export function InvoiceDocument({ id, user, data: invoice, loading, error }) {
   if (error?.status === 404)
     return (
       <main className="container page">
-        <EmptyState
-          title="Invoice not found"
-          href="#/orders"
-          action="View orders"
-        />
+        <MissingOrder user={user} title="Invoice not found" />
       </main>
     );
   if (error)

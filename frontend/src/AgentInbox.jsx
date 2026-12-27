@@ -101,7 +101,12 @@ function Inbox({ agent }) {
     <main className="container page desk">
       <header>
         <h1>Support inbox</h1>
-        <button onClick={() => refresh((n) => n + 1)}>Refresh inbox ↻</button>
+        <div className="button-row">
+          <a className="text-button" href="#/catalog">
+            View storefront ↗
+          </a>
+          <button onClick={() => refresh((n) => n + 1)}>Refresh inbox ↻</button>
+        </div>
       </header>
       {(error || loadError) && <p role="alert">{error || loadError}</p>}
       {!lists && !loadError && <p role="status">Loading conversations…</p>}
