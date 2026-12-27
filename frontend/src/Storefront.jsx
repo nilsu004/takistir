@@ -116,6 +116,12 @@ export function Catalog({ params }) {
     else next.set(key, value);
     navigate(`/catalog${next.size ? `?${next}` : ''}`);
   }
+  const activeFilters = [
+    ['q', query],
+    ['category', category !== 'All accessories' && category],
+    ['material', metals.find((m) => m.value === material)?.name],
+    ['availability', availability === 'in-stock' && 'In stock'],
+  ].filter(([, value]) => value);
   const shown = catalogProducts(products, {
     category,
     availability,
@@ -131,7 +137,7 @@ export function Catalog({ params }) {
             <a href="#/">Home</a> / Products
           </p>
           <h1>{query ? `Results for “${query}”` : category}</h1>
-          <p className="muted">
+          <p className="muted" role="status">
             {shown.length} {shown.length === 1 ? 'product' : 'products'}
           </p>
         </div>
@@ -215,6 +221,28 @@ export function Catalog({ params }) {
           </select>
         </label>
       </div>
+      {activeFilters.length > 0 && (
+        <div
+          className="active-filters"
+          role="group"
+          aria-label="Active filters"
+        >
+          {activeFilters.map(([key, label]) => (
+            <button
+              key={key}
+              aria-label={`Remove ${key === 'q' ? 'search' : key}: ${label}`}
+              onClick={() => setFilter(key, 'all')}
+            >
+              {label} <span aria-hidden="true">×</span>
+            </button>
+          ))}
+          {activeFilters.length > 1 && (
+            <a className="text-button" href="#/catalog">
+              Clear all
+            </a>
+          )}
+        </div>
+      )}
       {shown.length ? (
         <ProductGrid products={shown} />
       ) : (

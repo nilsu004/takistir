@@ -1864,3 +1864,101 @@ td {
     color: var(--wine);
   }
 }
+
+/* Store navigation and product discovery */
+.search {
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 0 6px 0 16px;
+  background: var(--paper);
+}
+.search:focus-within {
+  border-color: var(--wine);
+}
+.search button {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  min-width: 40px;
+  color: var(--wine);
+}
+.category-nav a[aria-current='page'] {
+  text-decoration: underline;
+  text-underline-offset: 7px;
+  text-decoration-color: var(--gold);
+  text-decoration-thickness: 2px;
+  font-weight: 600;
+}
+.catalog-heading h1,
+.active-filters button,
+.card-price span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.filters select {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.filters:has(+ .active-filters) {
+  margin-bottom: 0;
+}
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 28px;
+  font-size: 14px;
+}
+.active-filters button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  background: var(--blush);
+  border: 1px solid transparent;
+  border-radius: 24px;
+  color: var(--wine);
+  padding: 7px 14px;
+  max-width: 100%;
+}
+.active-filters button:hover {
+  border-color: var(--wine);
+}
+.active-filters span {
+  font-size: 18px;
+}
+.product-card .product-art img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.product-card .eyebrow[data-unavailable='true'] {
+  color: #902138;
+  font-weight: 600;
+}
+.product-card .card-price {
+  margin-top: auto;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.product-card .heart {
+  min-width: 40px;
+  min-height: 40px;
+  font-size: 24px;
+}
+.product-card .button {
+  justify-content: center;
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .product-card .product-art img {
+    transition: transform 0.3s ease;
+  }
+  .product-picture-link:hover img {
+    transform: scale(1.04);
+  }
+}
