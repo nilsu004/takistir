@@ -443,10 +443,20 @@ export const products = [
   },
 ];
 
+// daysAgo: the order date is counted back from the day the database is seeded,
+// so the sales report (last 30 days) and returns (30 days) work at any demo.
+// Newest first.
 export const initialOrders = [
   {
+    id: 'TK-1024',
+    daysAgo: 1,
+    status: 'Processing',
+    items: [{ id: 'TK-003', qty: 1, price: 1450 }],
+    address: 'Deniz Yılmaz · İstanbul',
+  },
+  {
     id: 'TK-1011',
-    date: '2026-10-28',
+    daysAgo: 3,
     status: 'In transit',
     items: [{ id: 'TK-001', qty: 1, price: 1250 }],
     address: 'Deniz Yılmaz · İstanbul',
@@ -454,17 +464,42 @@ export const initialOrders = [
   },
   {
     id: 'TK-0988',
-    date: '2026-10-15',
+    daysAgo: 6,
     status: 'Delivered',
     items: [{ id: 'TK-002', qty: 1, price: 890 }],
     address: 'Deniz Yılmaz · İstanbul',
     tracking: 'TR1024988',
   },
   {
-    id: 'TK-1024',
-    date: '2026-10-30',
-    status: 'Processing',
-    items: [{ id: 'TK-003', qty: 1, price: 1450 }],
+    id: 'TK-0983',
+    daysAgo: 10,
+    status: 'Delivered',
+    items: [{ id: 'TK-016', qty: 1, price: 4250 }],
     address: 'Deniz Yılmaz · İstanbul',
+    tracking: 'TR1024983',
+  },
+  {
+    id: 'TK-0975',
+    daysAgo: 15,
+    status: 'Delivered',
+    items: [{ id: 'TK-010', qty: 2, price: 780 }],
+    address: 'Deniz Yılmaz · İstanbul',
+    tracking: 'TR1024975',
+  },
+  {
+    id: 'TK-0962',
+    daysAgo: 20,
+    status: 'Delivered',
+    items: [{ id: 'TK-022', qty: 1, price: 850 }],
+    address: 'Deniz Yılmaz · İstanbul',
+    tracking: 'TR1024962',
+  },
+  {
+    id: 'TK-0950',
+    daysAgo: 25,
+    status: 'Delivered',
+    items: [{ id: 'TK-014', qty: 1, price: 1150 }],
+    address: 'Deniz Yılmaz · İstanbul',
+    tracking: 'TR1024950',
   },
 ];

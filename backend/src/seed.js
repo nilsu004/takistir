@@ -45,6 +45,13 @@ export const demoAccounts = [
   },
 ];
 
+// The date (YYYY-MM-DD, UTC like checkout) this many days before today.
+export function dateDaysAgo(days) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+
 // Backfill missing local test roles without resetting any existing account.
 // Conflicting IDs or emails are left alone; never turn an existing user into staff.
 async function seedDemoAccounts(c) {
@@ -155,7 +162,7 @@ export async function seedDemoData(db) {
         [
           o.id,
           `DL-${o.id}`,
-          o.date,
+          dateDaysAgo(o.daysAgo),
           o.status,
           'Deniz Yılmaz · Örnek Mah. Demo Sok. No: 12, Kadıköy, İstanbul 34710',
           o.tracking ?? null,
