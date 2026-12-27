@@ -39,7 +39,7 @@ export function sameQuote(first, second) {
 export function formatCardNumber(value) {
   return value
     .replace(/\D/g, '')
-    .slice(0, 19)
+    .slice(0, 16)
     .replace(/(\d{4})(?=\d)/g, '$1 ');
 }
 export function formatExpiry(value, deleting = false) {

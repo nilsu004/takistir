@@ -73,7 +73,7 @@ test('card numbers are grouped by four while typing', () => {
     ['4242 4242 4242 4242', '4242 4242 4242 4242'],
     ['4242 ', '4242'],
     ['42a4', '424'],
-    ['1'.repeat(25), '1111 1111 1111 1111 111'],
+    ['1'.repeat(25), '1111 1111 1111 1111'],
   ])
     assert.equal(formatCardNumber(typed), shown, typed);
 });

@@ -270,9 +270,9 @@ export function Checkout({ step }) {
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="4242 4242 4242 4242"
-                  pattern="[0-9 \-]{13,37}"
-                  title="Use a sample card number with 13–19 digits."
-                  maxLength={37}
+                  pattern="[0-9]{4}( [0-9]{4}){3}"
+                  title="Use a sample card number with 16 digits."
+                  maxLength={19}
                   onChange={onCardNumberChange}
                   required
                 />
