@@ -411,9 +411,15 @@ export function Chat() {
       return subscribe(
         id,
         (rows) => setMessages((old) => mergeMessages(old, rows)),
-        setStatus,
+        (next) => {
+          if (next === 'Chat closed') {
+            saveConversationId(storageKey + ':closed', id);
+            setClosed(true);
+          }
+          setStatus(next);
+        },
       );
-  }, [chatOpen, id, attempt]);
+  }, [chatOpen, id, attempt, storageKey]);
   useEffect(() => {
     if (chatOpen) log.current.scrollTop = log.current.scrollHeight;
   }, [messages, chatOpen]);
@@ -422,6 +428,7 @@ export function Chat() {
     setChatOpen(false);
   }
   function reset() {
+    setDraft('');
     newSession((n) => n + 1);
     saveConversationId(storageKey, null);
     saveConversationId(storageKey + ':closed', null);
@@ -479,9 +486,9 @@ export function Chat() {
       <div className="chat-heading">
         <div>
           <h2 id="chat-title">Live chat</h2>
-          <p>
+          <p role="status">
             {user ? user.name : 'Guest'} ·{' '}
-            {closed ? 'Closed' : id ? status : 'Customer support'}
+            {closed ? 'Chat closed' : id ? status : 'Customer support'}
           </p>
         </div>
         <button

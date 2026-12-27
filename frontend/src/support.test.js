@@ -25,8 +25,9 @@ test('stream starts after the last history page and closes on cleanup', async (t
     else delete globalThis.EventSource;
   });
   let stream;
-  globalThis.EventSource = class {
+  globalThis.EventSource = class extends EventTarget {
     constructor(url) {
+      super();
       this.url = url;
       stream = this;
     }
@@ -34,11 +35,12 @@ test('stream starts after the last history page and closes on cleanup', async (t
       this.closed = true;
     }
   };
+  const statuses = [];
   const rows = [];
   const stop = subscribe(
     'abc',
     (batch) => rows.push(...batch),
-    () => {},
+    (status) => statuses.push(status),
   );
   await new Promise((resolve) => setImmediate(resolve));
   const base = '/api/support/conversations/abc/';
@@ -52,6 +54,31 @@ test('stream starts after the last history page and closes on cleanup', async (t
     rows.map((row) => row.id),
     ['1', '2', '3'],
   );
+  stream.dispatchEvent(new Event('closed'));
+  assert.equal(statuses.at(-1), 'Chat closed');
+  assert.equal(stream.closed, true);
   stop();
   assert.equal(stream.closed, true);
+});
+
+test('reopening a closed chat keeps the transcript and stops before connecting', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      closed: true,
+      messages: [{ id: '1' }],
+      nextCursor: '1',
+      hasMore: false,
+    }),
+  );
+  const states = [],
+    rows = [];
+  const stop = subscribe(
+    'old',
+    (batch) => rows.push(...batch),
+    (state) => states.push(state),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(rows, [{ id: '1' }]);
+  assert.equal(states.at(-1), 'Chat closed');
+  stop();
 });
