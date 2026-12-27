@@ -76,3 +76,29 @@ export function cursorAfterDigits(value, count, skipSeparator) {
     index += 1;
   return index;
 }
+/** Change handler that formats a card field in place and keeps the cursor. */
+export function formatInput(format) {
+  let hadSlash = false;
+  return ({ target, nativeEvent }) => {
+    const action = nativeEvent.inputType ?? '';
+    const deleting = action.startsWith('delete');
+    const forward = action !== 'deleteContentBackward';
+    const before = target.value.slice(0, target.selectionStart);
+    const after = target.value.slice(target.selectionStart);
+    // Without its slash, "5/30" would read as "53/0". Put it back, so that
+    // deleting it only moves the cursor.
+    const slashDeleted =
+      deleting && hadSlash && after !== '' && !target.value.includes('/');
+    target.value = format(before + (slashDeleted ? '/' : '') + after, deleting);
+    hadSlash = target.value.includes('/');
+    // Formatting the part before the cursor counts an added leading zero too.
+    const digits = format(before, deleting).replace(/\D/g, '').length;
+    let position = cursorAfterDigits(target.value, digits, forward);
+    // A cursor in the year stays there, also when the month is incomplete.
+    if (before.includes('/'))
+      position = Math.max(position, target.value.indexOf('/') + 1);
+    if (after === '') position = target.value.length;
+    if (slashDeleted) position = target.value.indexOf('/') + Number(forward);
+    target.setSelectionRange(position, position);
+  };
+}

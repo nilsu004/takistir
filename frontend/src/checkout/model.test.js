@@ -6,6 +6,7 @@ import {
   cursorAfterDigits,
   formatCardNumber,
   formatExpiry,
+  formatInput,
   sameQuote,
 } from './model.js';
 
@@ -117,4 +118,51 @@ test('the cursor stays behind the same digits after formatting', () => {
   assert.equal(cursorAfterDigits('/30', 0, true), 0);
   assert.equal(cursorAfterDigits('1/30', 1, true), 1);
   assert.equal(cursorAfterDigits('12/30', 2, true), 3);
+});
+
+// Presses keys in a text field the way a browser does; "|" is the cursor.
+function press(format, start, keys) {
+  const field = {
+    value: '',
+    selectionStart: 0,
+    setSelectionRange(position) {
+      this.selectionStart = position;
+    },
+  };
+  const change = formatInput(format);
+  const edit = (from, to, text, inputType) => {
+    field.value = field.value.slice(0, from) + text + field.value.slice(to);
+    field.selectionStart = from + text.length;
+    change({ target: field, nativeEvent: { inputType } });
+  };
+  edit(0, 0, start.replace('|', ''), 'insertFromPaste');
+  field.selectionStart = start.indexOf('|');
+  for (const key of keys) {
+    const at = field.selectionStart;
+    if (key === 'Right') field.selectionStart += 1;
+    else if (key === 'Delete') {
+      if (at < field.value.length) edit(at, at + 1, '', 'deleteContentForward');
+    } else if (key === 'Backspace') {
+      if (at > 0) edit(at - 1, at, '', 'deleteContentBackward');
+    } else edit(at, at, key, 'insertText');
+  }
+  const at = field.selectionStart;
+  return `${field.value.slice(0, at)}|${field.value.slice(at)}`;
+}
+
+test('deleting the expiry slash never moves the year into the month', () => {
+  for (const [start, keys, shown] of [
+    ['|05/30', ['Delete', 'Right', 'Delete'], '5/|30'],
+    ['|05/30', ['Delete', 'Delete', 'Delete'], '/|30'],
+    ['05/|30', ['Backspace', 'Backspace', 'Backspace'], '|/30'],
+    ['05|/30', ['Delete', 'Delete'], '05/|0'],
+    ['|05/30', ['Delete', 'Delete', '1', '2'], '12/|30'],
+    ['|05/30', Array(5).fill('Delete'), '|'],
+    ['05/30|', Array(5).fill('Backspace'), '|'],
+  ])
+    assert.equal(press(formatExpiry, start, keys), shown, keys.join());
+  assert.equal(
+    press(formatCardNumber, '4242 |4242', ['Backspace']),
+    '4242| 4242',
+  );
 });

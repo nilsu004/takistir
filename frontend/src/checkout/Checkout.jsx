@@ -4,37 +4,14 @@ import { money, navigate } from '../data.js';
 import { useStore } from '../Store.jsx';
 import {
   cartQuote,
-  cursorAfterDigits,
   formatCardNumber,
   formatExpiry,
+  formatInput,
   sameQuote,
   validateAddress,
 } from './model.js';
 import './checkout.css';
 
-/** Formats a card field in place and keeps the cursor where it was. */
-function formatInput(format) {
-  return ({ target, nativeEvent }) => {
-    const action = nativeEvent.inputType ?? '';
-    const cursor = target.selectionStart;
-    const atEnd = cursor === target.value.length;
-    const deleting = action.startsWith('delete');
-    // Formatting the part before the cursor counts an added leading zero too.
-    const digits = format(target.value.slice(0, cursor), deleting).replace(
-      /\D/g,
-      '',
-    ).length;
-    target.value = format(target.value, deleting);
-    const position = atEnd
-      ? target.value.length
-      : cursorAfterDigits(
-          target.value,
-          digits,
-          action !== 'deleteContentBackward',
-        );
-    target.setSelectionRange(position, position);
-  };
-}
 const onCardNumberChange = formatInput(formatCardNumber);
 const onExpiryChange = formatInput(formatExpiry);
 
