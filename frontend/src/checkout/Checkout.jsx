@@ -3,6 +3,7 @@ import { Button, EmptyState, Field, Notice, Summary } from '../components.jsx';
 import { money, navigate } from '../data.js';
 import { useStore } from '../Store.jsx';
 import {
+  cardNumberPattern,
   cartQuote,
   formatCardNumber,
   formatExpiry,
@@ -270,9 +271,9 @@ export function Checkout({ step }) {
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="4242 4242 4242 4242"
-                  pattern="[0-9]{4}( [0-9]{4}){3}"
-                  title="Use a sample card number with 16 digits."
-                  maxLength={19}
+                  pattern={cardNumberPattern}
+                  title="Use a sample card number with 13–19 digits."
+                  maxLength={23}
                   onChange={onCardNumberChange}
                   required
                 />

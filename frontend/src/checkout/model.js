@@ -35,11 +35,13 @@ export function sameQuote(first, second) {
   );
 }
 
+// 13-19 digits as in the API, grouped by four; the last group can be shorter.
+export const cardNumberPattern = '([0-9]{4} ){3,4}[0-9]{1,4}';
 // Card fields are formatted while typing, so the customer enters digits only.
 export function formatCardNumber(value) {
   return value
     .replace(/\D/g, '')
-    .slice(0, 16)
+    .slice(0, 19)
     .replace(/(\d{4})(?=\d)/g, '$1 ');
 }
 export function formatExpiry(value, deleting = false) {

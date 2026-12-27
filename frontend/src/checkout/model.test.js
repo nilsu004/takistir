@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateAddress,
+  cardNumberPattern,
   cartQuote,
   cursorAfterDigits,
   formatCardNumber,
@@ -73,9 +74,20 @@ test('card numbers are grouped by four while typing', () => {
     ['4242 4242 4242 4242', '4242 4242 4242 4242'],
     ['4242 ', '4242'],
     ['42a4', '424'],
-    ['1'.repeat(25), '1111 1111 1111 1111'],
+    ['378282246310005', '3782 8224 6310 005'],
+    ['1'.repeat(25), '1111 1111 1111 1111 111'],
   ])
     assert.equal(formatCardNumber(typed), shown, typed);
+});
+
+test('the card field accepts the same 13-19 digits as the API', () => {
+  const accepted = new RegExp(`^(?:${cardNumberPattern})$`);
+  for (let length = 1; length <= 19; length += 1)
+    assert.equal(
+      accepted.test(formatCardNumber('4'.repeat(length))),
+      length >= 13,
+      `${length} digits`,
+    );
 });
 
 test('the expiry slash follows the month and can be deleted', () => {
