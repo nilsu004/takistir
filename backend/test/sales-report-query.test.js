@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { freshDb, stopServer } from './postgres.js';
 import { salesWorkspace } from '../src/sales.js';
+import { dateDaysAgo } from '../src/seed.js';
+import { returnEligible } from '../../shared/order-rules.js';
 
 after(stopServer);
 
@@ -17,12 +19,18 @@ const invoicesSql = readFile('../db/queries/sales_invoices.sql');
 const dailySql = readFile('../db/queries/sales_daily_profit.sql');
 const costsSql = readFile('../db/queries/product_costs.sql');
 
-// 2. The demo database has 3 orders in October 2026:
-//    TK-0988  2026-10-15  product TK-002  price  890  cost 360
-//    TK-1011  2026-10-28  product TK-001  price 1250  cost 500
-//    TK-1024  2026-10-30  product TK-003  price 1450  cost 580
-const FROM = '2026-10-01';
-const TO = '2026-10-31';
+// 2. The demo database has 7 orders in the last 30 days:
+//    TK-1024   1 day ago    TK-003      price 1450      cost  580
+//    TK-1011   3 days ago   TK-001      price 1250      cost  500
+//    TK-0988   6 days ago   TK-002      price  890      cost  360
+//    TK-0983  10 days ago   TK-016      price 4250      cost 2100
+//    TK-0975  15 days ago   TK-010 x 2  price 2 x 780   cost 2 x 300
+//    TK-0962  20 days ago   TK-022      price  850      cost  425 (50% rule)
+//    TK-0950  25 days ago   TK-014      price 1150      cost  460
+const GROSS = 11400;
+const COST = 5025;
+const FROM = dateDaysAgo(30);
+const TO = dateDaysAgo(0);
 
 // 3. Helper: find one product in the result of product_costs.sql.
 async function getProductCost(db, code) {
@@ -64,14 +72,14 @@ test('orders keep the cost from the sale time', async (t) => {
   const { db } = await freshDb(t);
 
   const beforeChange = await db.query(dailySql, [FROM, TO]);
-  assert.equal(sumColumn(beforeChange.rows, 'gross'), 890 + 1250 + 1450);
-  assert.equal(sumColumn(beforeChange.rows, 'cost'), 360 + 500 + 580);
-  assert.equal(sumColumn(beforeChange.rows, 'profit'), 3590 - 1440);
+  assert.equal(sumColumn(beforeChange.rows, 'gross'), GROSS);
+  assert.equal(sumColumn(beforeChange.rows, 'cost'), COST);
+  assert.equal(sumColumn(beforeChange.rows, 'profit'), GROSS - COST);
 
   // If the manager changes the cost today, old orders must not change.
   await db.query("UPDATE products SET cost = 900 WHERE code = 'TK-001'");
   const afterChange = await db.query(dailySql, [FROM, TO]);
-  assert.equal(sumColumn(afterChange.rows, 'cost'), 360 + 500 + 580);
+  assert.equal(sumColumn(afterChange.rows, 'cost'), COST);
 });
 
 test('the SQL file gives the same numbers as the sales report', async (t) => {
@@ -98,21 +106,21 @@ test('the start and end dates are included', async (t) => {
   const { db } = await freshDb(t);
 
   // Start and end on the same day as order TK-0988.
-  const oneDay = await db.query(invoicesSql, ['2026-10-15', '2026-10-15']);
+  const oneDay = await db.query(invoicesSql, [dateDaysAgo(6), dateDaysAgo(6)]);
   assert.equal(oneDay.rows.length, 1);
   assert.equal(oneDay.rows[0].id, 'TK-0988');
 
-  // The whole month, newest invoice first.
+  // The last 30 days, newest invoice first.
   const month = await db.query(invoicesSql, [FROM, TO]);
-  assert.equal(month.rows.length, 3);
+  assert.equal(month.rows.length, 7);
   assert.equal(month.rows[0].id, 'TK-1024');
   assert.equal(month.rows[1].id, 'TK-1011');
   assert.equal(month.rows[2].id, 'TK-0988');
 
   // A range with no orders gives nothing.
-  const empty = await db.query(invoicesSql, ['2026-10-16', '2026-10-27']);
+  const empty = await db.query(invoicesSql, [dateDaysAgo(9), dateDaysAgo(7)]);
   assert.equal(empty.rows.length, 0);
-  const emptyDays = await db.query(dailySql, ['2026-10-16', '2026-10-27']);
+  const emptyDays = await db.query(dailySql, [dateDaysAgo(9), dateDaysAgo(7)]);
   assert.equal(emptyDays.rows.length, 0);
 });
 
@@ -122,41 +130,50 @@ test('cancelled orders are not counted but the invoice is listed', async (t) => 
   await db.query("UPDATE orders SET status = 'Cancelled' WHERE id = 'TK-1024'");
 
   const days = await db.query(dailySql, [FROM, TO]);
-  assert.equal(sumColumn(days.rows, 'gross'), 890 + 1250);
+  assert.equal(sumColumn(days.rows, 'gross'), GROSS - 1450);
 
   const invoices = await db.query(invoicesSql, [FROM, TO]);
-  assert.equal(invoices.rows.length, 3);
+  assert.equal(invoices.rows.length, 7);
 });
 
 test('a refund counts on the day it was approved', async (t) => {
   const { db } = await freshDb(t);
 
-  // Order TK-0988 (October) is returned, refund approved on 5 November.
+  // Order TK-0988 is returned, refund approved later, on 5 January 2030.
   await db.query(
     `INSERT INTO return_requests (id, order_id, status, amount)
      VALUES ('RT-TEST', 'TK-0988', 'Approved', 890)`,
   );
   await db.query(
     `INSERT INTO refunds (return_id, amount, returned_cost, approved_at, actor_id)
-     VALUES ('RT-TEST', 890, 360, '2026-11-05 10:00+00', 'SM-001')`,
+     VALUES ('RT-TEST', 890, 360, '2030-01-05 10:00+00', 'SM-001')`,
   );
 
-  // 1. October does not change.
-  const october = await db.query(dailySql, [FROM, TO]);
-  assert.equal(sumColumn(october.rows, 'profit'), 2150);
+  // 1. The days of the sales do not change.
+  const sales = await db.query(dailySql, [FROM, TO]);
+  assert.equal(sumColumn(sales.rows, 'profit'), GROSS - COST);
 
-  // 2. November: we pay back 890 but get the 360 cost back,
+  // 2. January: we pay back 890 but get the 360 cost back,
   //    so profit goes down by 890 - 360 = 530.
-  const november = await db.query(dailySql, ['2026-11-01', '2026-11-30']);
-  assert.equal(november.rows.length, 1);
-  assert.equal(Number(november.rows[0].refunds), 890);
-  assert.equal(Number(november.rows[0].returned_cost), 360);
-  assert.equal(Number(november.rows[0].profit), -530);
+  const january = await db.query(dailySql, ['2030-01-01', '2030-01-31']);
+  assert.equal(january.rows.length, 1);
+  assert.equal(Number(january.rows[0].refunds), 890);
+  assert.equal(Number(january.rows[0].returned_cost), 360);
+  assert.equal(Number(january.rows[0].profit), -530);
 
   // 3. The sales report says the same.
   const report = await salesWorkspace(db, {
-    from: '2026-11-01',
-    to: '2026-11-30',
+    from: '2030-01-01',
+    to: '2030-01-31',
   });
   assert.equal(report.totals.profit, -530);
+});
+
+test('the demo data has a delivered order that can be returned', async (t) => {
+  const { db } = await freshDb(t);
+
+  const { rows } = await db.query(
+    "SELECT status, order_date AS date FROM orders WHERE id = 'TK-0988'",
+  );
+  assert.equal(returnEligible(rows[0]), true);
 });
