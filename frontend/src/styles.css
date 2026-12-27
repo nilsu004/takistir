@@ -900,6 +900,8 @@ hr {
   color: #823526;
 }
 .table-scroll {
+  /* Keep absolute screen-reader labels inside the scrolling table. */
+  position: relative;
   overflow-x: auto;
 }
 table {
