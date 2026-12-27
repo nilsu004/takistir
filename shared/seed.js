@@ -445,6 +445,7 @@ export const products = [
 
 // daysAgo: the order date is counted back from the day the database is seeded,
 // so the sales report (last 30 days) and returns (30 days) work at any demo.
+// TK-0930 is older than 30 days on purpose.
 // Newest first.
 export const initialOrders = [
   {
@@ -501,5 +502,14 @@ export const initialOrders = [
     items: [{ id: 'TK-014', qty: 1, price: 1150 }],
     address: 'Deniz Yılmaz · İstanbul',
     tracking: 'TR1024950',
+  },
+  {
+    // Outside the 30-day return window, for the "cannot be returned" demo step.
+    id: 'TK-0930',
+    daysAgo: 45,
+    status: 'Delivered',
+    items: [{ id: 'TK-018', qty: 1, price: 3150 }],
+    address: 'Deniz Yılmaz · İstanbul',
+    tracking: 'TR1024930',
   },
 ];
