@@ -36,4 +36,4 @@ Figma'nın Home ve Product details ekranlarının tasarım dili korunmuştur. Di
 
 Test: `npm run check`. Ayrıntılı senaryo ve sınırlar: `PRODUCT_MANAGER_DEMO.md`, `backend/README.md`.
 
-Sales Manager: `http://127.0.0.1:5173/#/sales-manager`. **My account → Local test accounts → Use Sales Manager demo** ile gir. İndirim bildirimini denemek için ayrı müşteri oturumunda ürünü favorilere ekle, panelden indirim uygula ve müşteride **Notifications** ekranını aç. İade kartında önce mağazaya dönüşü doğrula, sonra demo iadeyi onayla. Rapor hesapları ve ayrıntılı senaryo: [Sales Manager rehberi](docs/sales-manager.md).
+Sales Manager: `http://127.0.0.1:5173/#/sales-manager`. **My account → Local test accounts → Use Sales Manager demo** ile gir. İndirim bildirimini denemek için ayrı müşteri oturumunda ürünü favorilere ekle, panelden indirim uygula ve müşteride **Notifications** ekranını aç; aynı bilgi müşteriye e-posta ile de gider (SMTP ayarı yoksa `backend/data/outbox/discount-….eml`). İade kartında önce mağazaya dönüşü doğrula, sonra demo iadeyi onayla. Rapor hesapları ve ayrıntılı senaryo: [Sales Manager rehberi](docs/sales-manager.md).

@@ -278,7 +278,7 @@ function Pricing({ act }) {
               await act(
                 '/sales/discounts',
                 { ...payload, key },
-                'Discount applied. Demo notifications created for matching wishlists when the price decreased.',
+                'Discount applied. Customers who saved these products are notified by email when the price decreased.',
               )
             ) {
               setOperation(null);
@@ -320,9 +320,8 @@ function Pricing({ act }) {
           </Button>
         </form>
         <p className="muted small">
-          Signed-in customers who saved a selected product receive an in-app
-          demo notification when its discounted price decreases. No email is
-          sent.
+          Signed-in customers who saved a selected product receive an email and
+          an in-app notification when its discounted price decreases.
         </p>
       </section>
     </>

@@ -79,6 +79,7 @@ export async function applyDiscount(c, user, body) {
     'INSERT INTO discount_operations(id, product_codes, percent, actor_id) VALUES ($1,$2,$3,$4)',
     [key, codes, body.percent, user.id],
   );
+  const emails = new Map(); // customer id → this campaign's saved products
   for (const p of rows) {
     const price = discounted(p.list_price, body.percent);
     await c.query(
@@ -86,19 +87,32 @@ export async function applyDiscount(c, user, body) {
       [p.id, body.percent, price],
     );
     if (body.percent > 0 && price < p.price) {
-      await c.query(
+      const notified = await c.query(
         `INSERT INTO demo_notifications(id, customer_id, event_key, message)
          SELECT gen_random_uuid(), customer_id, $2, $3
          FROM wishlist_items WHERE product_id=$1
-         ON CONFLICT (customer_id,event_key) DO NOTHING`,
+         ON CONFLICT (customer_id,event_key) DO NOTHING
+         RETURNING customer_id`,
         [
           p.id,
           `discount:${key}:${p.code}`,
           `${p.name} is now ${price.toFixed(2)} TRY (${body.percent}% off ${p.list_price.toFixed(2)} TRY).`,
         ],
       );
+      for (const { customer_id: id } of notified.rows)
+        emails.set(id, [
+          ...(emails.get(id) ?? []),
+          { name: p.name, listPrice: p.list_price, price },
+        ]);
     }
   }
+  // Queued in the same transaction, one email per customer even when several
+  // of their saved products are discounted (sent by discount-email.js).
+  for (const [customerId, items] of emails)
+    await c.query(
+      'INSERT INTO discount_emails(id, operation_id, customer_id, items) VALUES ($1,$2,$3,$4)',
+      [randomUUID(), key, customerId, JSON.stringify(items)],
+    );
 }
 async function notify(c, userId, key, message) {
   await c.query(
