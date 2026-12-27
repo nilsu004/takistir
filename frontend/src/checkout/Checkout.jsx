@@ -2,8 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, Field, Notice, Summary } from '../components.jsx';
 import { money, navigate } from '../data.js';
 import { useStore } from '../Store.jsx';
-import { cartQuote, sameQuote, validateAddress } from './model.js';
+import {
+  cardNumberPattern,
+  cartQuote,
+  formatCardNumber,
+  formatExpiry,
+  formatInput,
+  sameQuote,
+  validateAddress,
+} from './model.js';
 import './checkout.css';
+
+const onCardNumberChange = formatInput(formatCardNumber);
+const onExpiryChange = formatInput(formatExpiry);
 
 export function Checkout({ step }) {
   const {
@@ -261,20 +272,22 @@ export function Checkout({ step }) {
                   inputMode="numeric"
                   autoComplete="off"
                   placeholder="4242 4242 4242 4242"
-                  pattern="[0-9 \-]{13,37}"
-                  title="Use a sample card number with 13–19 digits. Spaces and dashes are allowed."
-                  maxLength={37}
+                  pattern={cardNumberPattern}
+                  title="Use a sample card number with 13–19 digits."
+                  maxLength={23}
+                  onChange={onCardNumberChange}
                   required
                 />
                 <div className="form-row">
                   <Field
                     label="Expiry date"
                     name="expiry"
-                    placeholder="MM / YY"
+                    placeholder="MM/YY"
                     inputMode="numeric"
                     autoComplete="off"
                     pattern="(0[1-9]|1[0-2])\s*/\s*[0-9]{2}"
-                    title="Enter an expiry date in MM / YY format."
+                    title="Enter an expiry date in MM/YY format."
+                    onChange={onExpiryChange}
                     required
                   />
                   <Field
