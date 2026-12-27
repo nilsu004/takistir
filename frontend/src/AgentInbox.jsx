@@ -114,7 +114,9 @@ function Inbox({ agent }) {
         <div className="desk-grid">
           <aside aria-label="Conversations">
             <h2>Waiting · {lists.queue.length}</h2>
-            {!lists.queue.length && <p>No chats waiting.</p>}
+            {!lists.queue.length && (
+              <p>No chats waiting. New requests appear here automatically.</p>
+            )}
             {lists.queue.map((row, i) => (
               <button
                 className="desk-row"
@@ -124,11 +126,13 @@ function Inbox({ agent }) {
               >
                 <strong>Request {i + 1}</strong>
                 <small>{timestamp(row.createdAt)}</small>
-                <b>Claim →</b>
+                <b>Claim chat →</b>
               </button>
             ))}
             <h2>My chats · {lists.assigned.length}</h2>
-            {!lists.assigned.length && <p>No assigned chats.</p>}
+            {!lists.assigned.length && (
+              <p>Claim a request to start replying.</p>
+            )}
             {lists.assigned.map((row) => (
               <button
                 key={row.id}
@@ -224,11 +228,11 @@ function Thread({ chat, busy, close, closed, uploading, setUploading }) {
     }
   }
   return (
-    <section className="desk-thread">
+    <section className="desk-thread" data-closed={closed}>
       <header>
         <div>
           <h2>{chat.customerName || 'Guest'}</h2>
-          <small role="status">
+          <small role="status" data-live={!readOnly && status === 'Connected'}>
             {closed ? 'Closed' : unavailable ? 'Unavailable' : status}
           </small>
           {!closed &&

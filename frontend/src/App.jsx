@@ -111,7 +111,12 @@ function Router() {
       >
         Skip to content
       </a>
-      <Header showInvitation={!section} />
+      <Header
+        showInvitation={!section}
+        section={section}
+        category={params.get('category')}
+        query={params.get('q') || ''}
+      />
       <div id="main-content" key={path}>
         {page}
       </div>

@@ -30,9 +30,12 @@ export function Button({
   );
 }
 
-export function Header({ showInvitation = false }) {
+export function Header({ showInvitation = false, section, category, query }) {
   const { cart, user, categories, notifications, wishlist } = useStore();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(query);
+  useEffect(() => setSearch(query), [query, section]);
+  const activeCategory =
+    section === 'catalog' ? category || 'All accessories' : null;
   const count = cart.reduce((sum, item) => sum + item.qty, 0);
   return (
     <header className="site-header">
@@ -57,17 +60,33 @@ export function Header({ showInvitation = false }) {
           role="search"
           onSubmit={(event) => {
             event.preventDefault();
-            navigate(`/catalog?q=${encodeURIComponent(search)}`);
+            const value = search.trim();
+            setSearch(value);
+            navigate(
+              value ? `/catalog?q=${encodeURIComponent(value)}` : '/catalog',
+            );
           }}
         >
           <input
+            type="search"
             aria-label="Search products"
             placeholder="Search products"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
           <button aria-label="Submit search" title="Search">
-            ⌕
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <circle cx="10" cy="10" r="7" />
+              <path d="M15 15l6 6" />
+            </svg>
           </button>
         </form>
         <nav className="account-nav" aria-label="Account navigation">
@@ -97,13 +116,29 @@ export function Header({ showInvitation = false }) {
         </nav>
       </div>
       <nav className="category-nav container" aria-label="Product categories">
-        <a href="#/seasonal-picks">Seasonal Picks</a>
+        <a
+          aria-current={section === 'seasonal-picks' ? 'page' : undefined}
+          href="#/seasonal-picks"
+        >
+          Seasonal Picks
+        </a>
         {categories.map((name) => (
-          <a key={name} href={`#/catalog?category=${encodeURIComponent(name)}`}>
+          <a
+            key={name}
+            aria-current={activeCategory === name ? 'page' : undefined}
+            href={`#/catalog?category=${encodeURIComponent(name)}`}
+          >
             {name}
           </a>
         ))}
-        <a href="#/catalog">All accessories</a>
+        <a
+          aria-current={
+            activeCategory === 'All accessories' ? 'page' : undefined
+          }
+          href="#/catalog"
+        >
+          All accessories
+        </a>
       </nav>
     </header>
   );
@@ -220,7 +255,10 @@ export function ProductCard({ product, inWishlist }) {
       <a className="product-picture-link" href={`#/product/${product.id}`}>
         <ProductArt product={product} />
       </a>
-      <p className="eyebrow">
+      <p
+        className="eyebrow"
+        data-unavailable={!product.stock || product.price === null}
+      >
         {!product.stock
           ? 'Out of stock'
           : product.price === null
