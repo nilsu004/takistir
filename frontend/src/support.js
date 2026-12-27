@@ -32,9 +32,16 @@ export function subscribe(id, receive, status) {
         if (signal.aborted) return;
         receive(page.messages);
         cursor = page.nextCursor;
-        if (!page.hasMore) break;
+        if (!page.hasMore) {
+          if (page.closed) return status('Chat closed');
+          break;
+        }
       }
       stream = new EventSource('/api' + path + '/events?after=' + cursor);
+      stream.addEventListener('closed', () => {
+        stream.close();
+        if (!signal.aborted) status('Chat closed');
+      });
       stream.onopen = () => status('Connected');
       stream.onmessage = (event) => receive([JSON.parse(event.data)]);
       stream.onerror = () =>

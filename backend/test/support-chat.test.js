@@ -425,3 +425,33 @@ test('SCRUM-96: each message saves who sent it', async (t) => {
     { sender_kind: 'guest', sender_user_id: null },
   ]);
 });
+
+for (const actor of [buyer, undefined]) {
+  test(
+    `closing notifies a live ${actor ? 'customer' : 'guest'} after the last reply`,
+    { timeout: 10000 },
+    async (t) => {
+      const { client } = await fixture(t);
+      const owner = await client(actor);
+      const support = await client(agent);
+      const id = await start(owner);
+      await claim(support, id);
+      const stream = await owner(`${path}/${id}/events`, {
+        signal: AbortSignal.timeout(6000),
+      });
+      await send(support, id, 'final', 'Goodbye');
+      assert.equal(
+        (await support(`${path}/${id}/close`, { method: 'POST' })).status,
+        204,
+      );
+      assert.match(
+        await stream.text(),
+        /Goodbye[\s\S]*event: closed\ndata: {}/,
+      );
+      assert.equal(
+        (await (await owner(`${path}/${id}/messages`)).json()).closed,
+        true,
+      );
+    },
+  );
+}
