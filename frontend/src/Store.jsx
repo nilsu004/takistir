@@ -76,7 +76,8 @@ export function StoreProvider({ children }) {
       apply(response.state);
       setConnectionError('');
     } catch (error) {
-      if (version === epoch.current) setConnectionError(error.message);
+      if (version === epoch.current && request === sequence.current)
+        setConnectionError(error.message);
     } finally {
       if (version === epoch.current && request === sequence.current)
         cartClient.refresh();
@@ -488,13 +489,24 @@ export function StoreProvider({ children }) {
         </>
       ) : (
         <main className="container page">
-          <h1>Takıştır</h1>
-          <p role="status">{connectionError || 'Connecting to the store…'}</p>
-          {connectionError && (
-            <button className="button" onClick={refresh}>
-              Retry connection
-            </button>
-          )}
+          <section className="store-connection">
+            <img
+              width="54"
+              src="/assets/takistir-monogram.png"
+              alt="Takıştır"
+            />
+            <h1>
+              {connectionError ? 'Store unavailable' : 'Opening the store'}
+            </h1>
+            <p role={connectionError ? 'alert' : 'status'}>
+              {connectionError || 'Loading products and your account…'}
+            </p>
+            {connectionError && (
+              <button className="button" onClick={refresh}>
+                Retry connection
+              </button>
+            )}
+          </section>
         </main>
       )}
     </StoreContext.Provider>
