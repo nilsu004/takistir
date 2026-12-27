@@ -1,20 +1,28 @@
-import { Button, EmptyState, Notice } from './components.jsx';
+import { Button, EmptyState, MissingOrder, Notice } from './components.jsx';
 import { money } from './data.js';
 import { useStore } from './Store.jsx';
 
 export { Checkout } from './checkout/Checkout.jsx';
 
 export function Confirmation({ id }) {
-  const { orders, checkout, retryCheckoutCartSync } = useStore();
-  const order = orders.find((item) => item.id === id);
-  if (!order)
+  const { user, orders, checkout, retryCheckoutCartSync } = useStore();
+  if (user?.role !== 'customer')
     return (
       <main className="container page">
         <EmptyState
-          title="Order not found"
-          action="View orders"
-          href="#/orders"
+          title="Sign in as a customer to view an order confirmation"
+          action={user ? 'My account' : 'Sign in'}
+          href={user ? '#/account' : '#/login?next=%2Forders'}
         />
+      </main>
+    );
+  const order = orders.find(
+    (item) => item.id === id && item.customerId === user.id,
+  );
+  if (!order)
+    return (
+      <main className="container page">
+        <MissingOrder user={user} title="Order not found" />
       </main>
     );
   return (
@@ -24,7 +32,7 @@ export function Confirmation({ id }) {
       </span>
       <p className="eyebrow">Order #{order.id}</p>
       <h1>Order confirmed</h1>
-      <p>Your demo order is now processing.</p>
+      <p>Order status: {order.status}</p>
       <Notice>
         Your demo payment was confirmed. No real charge was made. Your invoice
         is available below and is queued for email delivery.

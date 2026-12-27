@@ -8,6 +8,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { ChatAttachments } from './ChatAttachments.jsx';
 import { isClosedChat } from './support-attachments.js';
+import { canShop, signedInDestination } from './auth/model.js';
 import { money, navigate } from './data.js';
 import { useStore } from './Store.jsx';
 
@@ -77,17 +78,22 @@ export function Header({ showInvitation = false }) {
           {user?.role === 'sales-manager' && (
             <a href="#/sales-manager">Sales panel</a>
           )}
+          {user?.role === 'support-agent' && (
+            <a href="#/support">Support inbox</a>
+          )}
           {user?.role === 'customer' && (
             <a href="#/notifications">
               Notifications ({notifications.filter((n) => !n.readAt).length})
             </a>
           )}
-          {(!user || user.role === 'customer') && (
-            <a href="#/wishlist">
-              ♡ Wishlist{wishlist.length > 0 && ' (' + wishlist.length + ')'}
-            </a>
+          {canShop(user) && (
+            <>
+              <a href="#/wishlist">
+                ♡ Wishlist{wishlist.length > 0 && ' (' + wishlist.length + ')'}
+              </a>
+              <a href="#/cart">Cart ({count})</a>
+            </>
           )}
-          <a href="#/cart">Cart ({count})</a>
         </nav>
       </div>
       <nav className="category-nav container" aria-label="Product categories">
@@ -121,9 +127,10 @@ export function Footer() {
             <a href="#/product-manager">Management panel</a>
           )}
         </nav>
-        {user?.role === 'support-agent' ? (
+        {user?.role === 'support-agent' && (
           <a href="#/support">Support inbox ↗</a>
-        ) : (
+        )}
+        {canShop(user) && (
           <button onClick={() => setChatOpen(true)}>Live chat ↗</button>
         )}
       </div>
@@ -292,6 +299,16 @@ export function Quantity({
         +
       </button>
     </div>
+  );
+}
+
+export function MissingOrder({ user, title }) {
+  return (
+    <EmptyState
+      title={title}
+      action={user.role === 'customer' ? 'View orders' : 'Back to workspace'}
+      href={'#' + signedInDestination(user, '/orders')}
+    />
   );
 }
 
@@ -567,7 +584,7 @@ export function Overlays() {
   const { user, toast, chatOpen, setChatOpen } = useStore();
   return (
     <>
-      {user?.role !== 'support-agent' && !chatOpen && (
+      {canShop(user) && !chatOpen && (
         <button
           className="chat-launcher"
           onClick={() => setChatOpen(true)}
@@ -584,7 +601,7 @@ export function Overlays() {
           {toast}
         </div>
       )}
-      {user?.role !== 'support-agent' && <Chat key={user?.id ?? 'guest'} />}
+      {canShop(user) && <Chat key={user?.id ?? 'guest'} />}
     </>
   );
 }

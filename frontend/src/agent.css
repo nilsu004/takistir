@@ -6,7 +6,11 @@
   gap: 12px;
 }
 .desk > header {
+  flex-wrap: wrap;
   margin-bottom: 22px;
+}
+.desk > header .button-row {
+  margin-top: 0;
 }
 .desk h1,
 .desk h2 {

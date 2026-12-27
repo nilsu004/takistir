@@ -1,3 +1,4 @@
+import { canShop } from './auth/model.js';
 import { Recommendations } from './recommendations/Recommendations.jsx';
 import { completeLook, readLooks } from './recommendations/select.js';
 import { useState } from 'react';
@@ -323,19 +324,19 @@ export function Product({ id }) {
               ? `${product.stock} in stock · Ships in 1–3 business days`
               : 'Out of stock'}
           </p>
-          <div className="product-actions">
-            <Quantity
-              value={Math.min(qty, Math.max(1, product.stock))}
-              onChange={setQty}
-              max={product.stock}
-            />
-            <Button
-              disabled={cartBusy || !product.stock || product.price === null}
-              onClick={addProduct}
-            >
-              Add to cart
-            </Button>
-            {(!user || user.role === 'customer') && (
+          {canShop(user) && (
+            <div className="product-actions">
+              <Quantity
+                value={Math.min(qty, Math.max(1, product.stock))}
+                onChange={setQty}
+                max={product.stock}
+              />
+              <Button
+                disabled={cartBusy || !product.stock || product.price === null}
+                onClick={addProduct}
+              >
+                Add to cart
+              </Button>
               <Button
                 secondary
                 aria-label={saved ? 'Remove from wishlist' : 'Add to wishlist'}
@@ -344,8 +345,8 @@ export function Product({ id }) {
               >
                 {saved ? '♥' : '♡'}
               </Button>
-            )}
-          </div>
+            </div>
+          )}
           <div className="product-specs">
             <p>
               Product ID: {id} · Model: {product.model}
@@ -358,7 +359,7 @@ export function Product({ id }) {
           </div>
         </div>
       </div>
-      {look.length > 0 && (
+      {canShop(user) && look.length > 0 && (
         <Recommendations
           product={product}
           products={look}
@@ -488,7 +489,9 @@ export function Info({ section }) {
   const content = {
     contact: [
       'Contact',
-      'For help with products, delivery or an order, start a conversation with our support team.',
+      canShop(user)
+        ? 'For help with products, delivery or an order, start a conversation with our support team.'
+        : 'Guests and customers can contact the support team through live chat.',
     ],
     returns: [
       'Delivery and returns',
@@ -509,9 +512,8 @@ export function Info({ section }) {
     <main className="container page narrow-page">
       <h1>{content[0]}</h1>
       <p>{content[1]}</p>
-      {user?.role === 'support-agent' ? (
-        <a href="#/support">Support inbox</a>
-      ) : (
+      {user?.role === 'support-agent' && <a href="#/support">Support inbox</a>}
+      {canShop(user) && (
         <Button onClick={() => setChatOpen(true)}>Contact support</Button>
       )}
     </main>
