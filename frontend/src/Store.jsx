@@ -210,6 +210,26 @@ export function StoreProvider({ children }) {
       )
     ).error;
   }
+  async function saveLook(look) {
+    return (
+      await mutate(
+        `${managerPath}/looks${look.id ? `/${look.id}` : ''}`,
+        look.id ? 'PUT' : 'POST',
+        { name: look.name, ids: look.ids },
+        'Look saved.',
+      )
+    ).error;
+  }
+  async function deleteLook(id) {
+    return (
+      await mutate(
+        `${managerPath}/looks/${id}`,
+        'DELETE',
+        undefined,
+        'Look deleted.',
+      )
+    ).error;
+  }
   async function addCategory(name) {
     return (
       await mutate(
@@ -419,6 +439,7 @@ export function StoreProvider({ children }) {
         allProducts,
         categories: snapshot?.categories || [],
         seasonalProductIds: snapshot?.seasonalProductIds || [],
+        looks: snapshot?.looks || [],
         orders: snapshot?.orders || [],
         reviews: snapshot?.reviews || [],
         user,
@@ -429,6 +450,8 @@ export function StoreProvider({ children }) {
         removeProduct,
         updateStock,
         saveSeasonalPicks,
+        saveLook,
+        deleteLook,
         addCategory,
         removeCategory,
         updateOrderStatus,

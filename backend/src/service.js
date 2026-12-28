@@ -264,6 +264,13 @@ export async function view(c, user) {
      JOIN categories c ON c.id = p.category_id AND NOT c.archived
      ORDER BY sp.position`,
   );
+  const { rows: looks } = await c.query(
+    `SELECT l.id, l.name, array_agg(p.code ORDER BY i.position) AS ids
+     FROM looks l
+     JOIN look_items i ON i.look_id = l.id
+     JOIN products p ON p.id = i.product_id
+     GROUP BY l.id ORDER BY l.id`,
+  );
   const orders = user
     ? await loadOrders(
         c,
@@ -320,6 +327,7 @@ export async function view(c, user) {
     user: publicUser(user),
     categories,
     seasonalProductIds: seasonalPicks.map(({ code }) => code),
+    looks,
     products: productRows.map((row) => {
       const product = productFromRow(row);
       const count = (product.ratingCount || 0) + row.published_rating_count;
@@ -393,6 +401,64 @@ export async function setSeasonalPicks(c, productIds) {
      SELECT * FROM unnest($1::integer[]) WITH ORDINALITY`,
     [productIds.map((code) => ids.get(code))],
   );
+}
+
+async function saveLookItems(c, lookId, codes) {
+  const { rows } = await c.query(
+    'SELECT id, code FROM products WHERE code = ANY($1) AND NOT archived',
+    [codes],
+  );
+  if (rows.length !== codes.length)
+    fail(400, 'Looks can only contain active products.');
+
+  await c.query('DELETE FROM look_items WHERE look_id = $1', [lookId]);
+  for (const [index, code] of codes.entries()) {
+    const product = rows.find((row) => row.code === code);
+    await c.query(
+      'INSERT INTO look_items (look_id, product_id, position) VALUES ($1, $2, $3)',
+      [lookId, product.id, index + 1],
+    );
+  }
+}
+
+function checkLook(body) {
+  const name = text(body?.name, 'Look name', 60);
+  const ids = body.ids;
+  if (
+    !Array.isArray(ids) ||
+    ids.some((id) => typeof id !== 'string') ||
+    ids.length < 2 ||
+    ids.length > 5 ||
+    new Set(ids).size !== ids.length
+  )
+    fail(400, 'Choose 2 to 5 different products.');
+  return { name, ids };
+}
+
+export async function createLook(c, body) {
+  const { name, ids } = checkLook(body);
+  const { rows } = await c.query(
+    'INSERT INTO looks (name) VALUES ($1) RETURNING id',
+    [name],
+  );
+  await saveLookItems(c, rows[0].id, ids);
+}
+
+export async function updateLook(c, id, body) {
+  const { name, ids } = checkLook(body);
+  const { rows } = await c.query(
+    'UPDATE looks SET name = $1 WHERE id::text = $2 RETURNING id',
+    [name, id],
+  );
+  if (!rows.length) fail(404, 'Look not found.');
+  await saveLookItems(c, rows[0].id, ids);
+}
+
+export async function deleteLook(c, id) {
+  const { rowCount } = await c.query('DELETE FROM looks WHERE id::text = $1', [
+    id,
+  ]);
+  if (!rowCount) fail(404, 'Look not found.');
 }
 
 /**

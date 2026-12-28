@@ -1,28 +1,3 @@
-const key = 'takistir:look-collections:v1';
-
-export function readLooks() {
-  try {
-    const rows = JSON.parse(localStorage.getItem(key));
-    if (!Array.isArray(rows)) return [];
-    return rows.filter(
-      (row) =>
-        typeof row?.name === 'string' &&
-        typeof row.id === 'string' &&
-        Array.isArray(row.ids) &&
-        row.ids.length >= 2 &&
-        row.ids.length <= 5 &&
-        row.ids.every((id) => typeof id === 'string') &&
-        new Set(row.ids).size === row.ids.length,
-    );
-  } catch {
-    return [];
-  }
-}
-
-export function saveLooks(looks) {
-  localStorage.setItem(key, JSON.stringify(looks));
-}
-
 export function completeLook(products, current, looks, cart = []) {
   const inCart = new Set(cart.map((item) => item.id));
   const available = new Map(

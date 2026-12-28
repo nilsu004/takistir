@@ -1,6 +1,6 @@
 import { canShop } from './auth/model.js';
 import { Recommendations } from './recommendations/Recommendations.jsx';
-import { completeLook, readLooks } from './recommendations/select.js';
+import { completeLook } from './recommendations/select.js';
 import { useState } from 'react';
 import {
   Button,
@@ -270,6 +270,7 @@ export function Product({ id }) {
     orders,
     reviews,
     submitReview,
+    looks,
   } = useStore();
   const [look, setLook] = useState([]);
   const [qty, setQty] = useState(1);
@@ -286,7 +287,7 @@ export function Product({ id }) {
     );
   async function addProduct() {
     if (await addToCart(id, Math.min(qty, product.stock))) {
-      setLook(completeLook(products, product, readLooks(), cart));
+      setLook(completeLook(products, product, looks, cart));
     }
   }
   const saved = wishlist.includes(id);
