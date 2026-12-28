@@ -102,7 +102,12 @@ export async function applyDiscount(c, user, body) {
       for (const { customer_id: id } of notified.rows)
         emails.set(id, [
           ...(emails.get(id) ?? []),
-          { name: p.name, listPrice: p.list_price, price },
+          {
+            name: p.name,
+            listPrice: p.list_price,
+            previousPrice: p.price,
+            price,
+          },
         ]);
     }
   }

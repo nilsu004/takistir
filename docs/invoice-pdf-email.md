@@ -106,7 +106,8 @@ new prices and the in-app notifications. After the campaign is saved,
 and retry rules as above. A mail failure never undoes the discount.
 
 - One email per customer and campaign: it lists every saved product whose price
-  decreased, with the campaign's old and new price.
+  decreased, with its new price and its price just before the campaign. The list
+  price is added when an earlier discount was still active.
 - No email when the price does not decrease, for example when the same
   percentage is applied again or a discount is removed.
 - Without SMTP it is saved as `backend/data/outbox/discount-….eml`.

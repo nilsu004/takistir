@@ -122,6 +122,26 @@ test('one email lists every saved product with the prices of that campaign', asy
   assert(!email.text.includes(name('TK-003')));
 });
 
+test('a second discount shows the price just before it, not the list price', async (t) => {
+  const { db } = await freshDb(t);
+  await db.query(
+    "UPDATE products SET list_price=100, price=100 WHERE code='TK-001'",
+  );
+  await save(db, 'TK-001');
+  await discount(db, 'a', 20); // 100 -> 80
+  await discount(db, 'b', 30); // 80 -> 70
+  const [first, second] = await Promise.all(
+    (await emails(db)).map(async (e) =>
+      discountEmail(await loadDiscount(db, e.id)),
+    ),
+  );
+  assert.match(first.text, /: 80\.00 TRY \(was 100\.00 TRY\)$/m);
+  assert.match(
+    second.text,
+    /: 70\.00 TRY \(was 80\.00 TRY, list price 100\.00 TRY\)$/m,
+  );
+});
+
 test('a failed campaign changes no price and queues no email', async (t) => {
   const { db } = await freshDb(t);
   await save(db, 'TK-001');

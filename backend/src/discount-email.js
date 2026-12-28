@@ -11,6 +11,15 @@ export const MAX_ATTEMPTS = 5;
 
 const money = (value) => `${Number(value).toFixed(2)} TRY`;
 
+// "was" is the price just before this campaign. The percentage is always taken
+// off the list price, so that is shown too when the two differ (a campaign that
+// replaces an earlier one).
+const itemLine = ({ name, price, previousPrice, listPrice }) => {
+  const list =
+    previousPrice === listPrice ? '' : `, list price ${money(listPrice)}`;
+  return `- ${name}: ${money(price)} (was ${money(previousPrice)}${list})`;
+};
+
 /** Everything the email shows: the stored campaign prices and the customer. */
 export async function loadDiscount(c, id) {
   const { rows } = await c.query(
@@ -40,9 +49,7 @@ export function discountEmail(discount) {
       '',
       `Good news: ${percent}% discount on your wishlist.`,
       '',
-      ...items.map(
-        (i) => `- ${i.name}: ${money(i.price)} (was ${money(i.listPrice)})`,
-      ),
+      ...items.map(itemLine),
       '',
       'You receive this email because you saved these products to your wishlist.',
       '',
