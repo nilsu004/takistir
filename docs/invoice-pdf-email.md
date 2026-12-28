@@ -95,3 +95,26 @@ SELECT return_id, status, attempt_count, sent_at FROM refund_emails ORDER BY upd
 for receiving, rejecting, repeats or a failed approval), the email content and
 discounted price, sending once, retries up to the limit, two senders at once,
 and approval through the API writing the email to the outbox.
+
+## Wishlist discount email
+
+Requirement 11 asks that customers are notified when a product on their
+wishlist is discounted; the Final Demo expects this by email. `applyDiscount`
+adds one row per customer to `discount_emails` in the same transaction as the
+new prices and the in-app notifications. After the campaign is saved,
+`backend/src/discount-email.js` sends the emails with the same mail settings
+and retry rules as above. A mail failure never undoes the discount.
+
+- One email per customer and campaign: it lists every saved product whose price
+  decreased, with its new price and its price just before the campaign. The list
+  price is added when an earlier discount was still active.
+- No email when the price does not decrease, for example when the same
+  percentage is applied again or a discount is removed.
+- Without SMTP it is saved as `backend/data/outbox/discount-….eml`.
+
+```sql
+SELECT customer_id, status, attempt_count, sent_at FROM discount_emails ORDER BY updated_at DESC;
+```
+
+`backend/test/discount-email.test.js` covers who gets an email, its content,
+retries, two senders at once, rollback and applying a discount through the API.

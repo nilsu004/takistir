@@ -86,6 +86,8 @@ export function createApp({
   db,
   // SCRUM-94: refund approval emails, started by index.js like invoiceEmails.
   refundEmails = null,
+  // Wishlist discount emails (requirement 11), started the same way.
+  discountEmails = null,
   allowedOrigins = [
     'http://127.0.0.1:5173',
     'http://localhost:5173',
@@ -123,6 +125,15 @@ export function createApp({
     if (refundEmails)
       res.on('finish', () => {
         if (res.statusCode === 200) refundEmails.kick();
+      });
+    next();
+  });
+  // After a discount campaign has committed, email the customers who saved the
+  // products. A mail failure cannot undo the discount.
+  app.post('/api/sales/discounts', (_req, res, next) => {
+    if (discountEmails)
+      res.on('finish', () => {
+        if (res.statusCode === 200) discountEmails.kick();
       });
     next();
   });
