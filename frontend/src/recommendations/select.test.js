@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { completeLook, readLooks, saveLooks } from './select.js';
+import { completeLook } from './select.js';
 const products = 'abcdefg'.split('').map((id) => ({ id, stock: 2, price: 90 }));
 const group = { id: '1', name: 'Pearl', ids: ['a', 'b', 'c'] };
 const suggestions = (item, looks) =>
@@ -34,34 +34,6 @@ test('omits archived, unavailable and missing products', () => {
     [],
   );
 });
-test('browser storage supports creating, editing and removing groups', (t) => {
-  const data = new Map();
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (key) => data.get(key) ?? null,
-      setItem: (key, v) => data.set(key, v),
-    },
-  });
-  t.after(() => {
-    if (original) Object.defineProperty(globalThis, 'localStorage', original);
-    else delete globalThis.localStorage;
-  });
-  saveLooks([group]);
-  assert.deepEqual(readLooks(), [group]);
-  saveLooks([{ ...group, ids: ['a', 'd'] }]);
-  assert.deepEqual(suggestions(products[0], readLooks()), ['d']);
-  saveLooks([
-    { ...group, ids: ['a', 'a'] },
-    { ...group, ids: ['a'] },
-    { ...group, ids: 'abcdef'.split('') },
-  ]);
-  assert.deepEqual(readLooks(), []);
-  saveLooks([]);
-  assert.deepEqual(readLooks(), []);
-});
-
 test('skips pieces already in the cart before limiting popup suggestions', () => {
   const looks = [group, { ids: ['a', 'd', 'e', 'f'] }];
   assert.deepEqual(

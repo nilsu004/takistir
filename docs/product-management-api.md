@@ -3,14 +3,17 @@
 Implements the backend acceptance for SCRUM-27 (requirements R8, R9, R12).
 The custom management pages are tracked separately in SCRUM-77.
 
-| Method | Path                              | Operation                                              |
-| ------ | --------------------------------- | ------------------------------------------------------ |
-| POST   | `/api/manager/products`           | Create an unpriced product                             |
-| PUT    | `/api/manager/products/:id`       | Edit required fields; product code is immutable        |
-| DELETE | `/api/manager/products/:id`       | Archive without deleting purchase history              |
-| PATCH  | `/api/manager/products/:id/stock` | Set stock with `{ "stock": 3, "expectedStock": 5 }`    |
-| POST   | `/api/manager/categories`         | Create/restore a category with `{ "name": "Anklets" }` |
-| DELETE | `/api/manager/categories/:name`   | Archive an empty category                              |
+| Method | Path                              | Operation                                                                                |
+| ------ | --------------------------------- | ---------------------------------------------------------------------------------------- |
+| POST   | `/api/manager/products`           | Create an unpriced product                                                               |
+| PUT    | `/api/manager/products/:id`       | Edit required fields; product code is immutable                                          |
+| DELETE | `/api/manager/products/:id`       | Archive without deleting purchase history                                                |
+| PATCH  | `/api/manager/products/:id/stock` | Set stock with `{ "stock": 3, "expectedStock": 5 }`                                      |
+| POST   | `/api/manager/categories`         | Create/restore a category with `{ "name": "Anklets" }`                                   |
+| DELETE | `/api/manager/categories/:name`   | Archive an empty category                                                                |
+| POST   | `/api/manager/looks`              | Create a look with `{ "name": "Pearl set", "ids": ["TK-001", "TK-002"] }` (2–5 products) |
+| PUT    | `/api/manager/looks/:id`          | Replace the name and products of a look                                                  |
+| DELETE | `/api/manager/looks/:id`          | Delete a look                                                                            |
 
 All mutations require a signed-in Product Manager, the session cookie and
 `X-Takistir-Request: 1`. Guests receive 401; customer and Sales Manager sessions

@@ -54,6 +54,9 @@ import {
   updateProfile,
   updateStatus,
   view,
+  createLook,
+  deleteLook,
+  updateLook,
 } from './service.js';
 
 const cookieName = 'takistir_session';
@@ -352,6 +355,19 @@ export function createApp({
     manager,
     (c, r) => setSeasonalPicks(c, r.body?.productIds),
     'put',
+  );
+  mutation('/api/manager/looks', manager, (c, r) => createLook(c, r.body));
+  mutation(
+    '/api/manager/looks/:id',
+    manager,
+    (c, r) => updateLook(c, r.params.id, r.body),
+    'put',
+  );
+  mutation(
+    '/api/manager/looks/:id',
+    manager,
+    (c, r) => deleteLook(c, r.params.id),
+    'delete',
   );
   mutation('/api/manager/categories', manager, (c, r) =>
     addCategory(c, r.body?.name),

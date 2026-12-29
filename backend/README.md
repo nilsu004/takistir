@@ -69,6 +69,8 @@ All state-changing requests require JSON and `X-Takistir-Request: 1`. Same-origi
 | PATCH        | `/api/manager/products/:id/stock`                           | Product Manager                                                                                                     |
 | POST         | `/api/manager/categories`                                   | Product Manager                                                                                                     |
 | DELETE       | `/api/manager/categories/:name`                             | Product Manager                                                                                                     |
+| POST         | `/api/manager/looks`                                        | Product Manager                                                                                                     |
+| PUT / DELETE | `/api/manager/looks/:id`                                    | Product Manager                                                                                                     |
 | PATCH        | `/api/manager/orders/:id/status`                            | Product Manager                                                                                                     |
 | PATCH        | `/api/manager/reviews/:id`                                  | Product Manager                                                                                                     |
 | POST         | `/api/orders`                                               | Customer; card checked by the mock bank, then stock-checked checkout ([SCRUM-58](../docs/mock-payment-handling.md)) |

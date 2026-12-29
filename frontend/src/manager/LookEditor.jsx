@@ -1,23 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Field } from '../components.jsx';
-import { readLooks, saveLooks } from '../recommendations/select.js';
+import { useStore } from '../Store.jsx';
 import './look.css';
 
 export function LookCollections({ products }) {
-  const [looks, setLooks] = useState(readLooks);
+  const { looks, saveLook, deleteLook } = useStore();
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [error, setError] = useState('');
-  function persist(next) {
-    try {
-      saveLooks(next);
-      setLooks(next);
-      setEditing(null);
-      setDeleting(null);
-      setError('');
-    } catch {
-      setError('Unable to save. Allow browser storage and try again.');
-    }
+  async function save(look) {
+    const message = await saveLook(look);
+    setError(message);
+    if (!message) setEditing(null);
+  }
+  async function remove(id) {
+    const message = await deleteLook(id);
+    setError(message);
+    if (!message) setDeleting(null);
   }
   function open(look) {
     setError('');
@@ -31,7 +30,6 @@ export function LookCollections({ products }) {
           <h2>Look Collections</h2>
           <p className="muted">
             Group 2–5 pieces to show them together under Complete the Look.
-            Saved in this browser only.
           </p>
         </div>
         <Button onClick={() => open({ name: '', ids: [] })}>
@@ -81,11 +79,7 @@ export function LookCollections({ products }) {
                 {deleting === look.id ? (
                   <>
                     <strong>Delete this look?</strong>
-                    <Button
-                      onClick={() =>
-                        persist(looks.filter((item) => item.id !== look.id))
-                      }
-                    >
+                    <Button onClick={() => remove(look.id)}>
                       Confirm delete
                     </Button>
                     <button
@@ -122,13 +116,7 @@ export function LookCollections({ products }) {
             setEditing(null);
             setError('');
           }}
-          onSave={(item) =>
-            persist(
-              editing.id
-                ? looks.map((row) => (row.id === editing.id ? item : row))
-                : [...looks, item],
-            )
-          }
+          onSave={save}
         />
       )}
     </>
@@ -249,7 +237,7 @@ function LookEditor({ products, look, error, onClose, onSave }) {
           disabled={!name.trim() || ids.length < 2 || ids.length > 5}
           onClick={() =>
             onSave({
-              id: look.id ?? crypto.randomUUID(),
+              id: look.id,
               name: name.trim(),
               ids,
             })
