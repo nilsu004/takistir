@@ -4,7 +4,12 @@ import { useStore } from '../Store.jsx';
 import { useApiResource } from '../use-api-resource.js';
 import { ordersPath } from '../orders/orders-client.js';
 import { displayDate, money } from '../data.js';
-import { orderStatuses, productImages, stockFromMessage } from './model.js';
+import {
+  noProductImage,
+  orderStatuses,
+  productImages,
+  stockFromMessage,
+} from './model.js';
 import { LookCollections } from './LookEditor.jsx';
 import './manager.css';
 
@@ -27,7 +32,7 @@ const blankProduct = {
   warranty: '',
   distributor: '',
   material: '',
-  image: 'necklace-card.svg',
+  image: noProductImage,
   cost: null,
 };
 

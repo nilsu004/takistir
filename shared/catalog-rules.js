@@ -9,11 +9,15 @@ export const initialCategories = [
   'Bracelets',
   'Watches',
 ];
+// For a product whose photo is not ready yet; also the default for new products.
+export const noProductImage = 'no-image-card.svg';
 export const productImages = [
+  noProductImage,
   'necklace-card.svg',
   'earrings-card.svg',
   'ring-card.svg',
   'watch-card.svg',
+  'silver-leaf-brooch.jpg',
   ...demoProducts.map(({ image }) => image),
 ];
 
