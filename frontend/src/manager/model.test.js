@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import {
   canTransition,
   catalogProducts,
+  noProductImage,
+  productImages,
   publishedRating,
   stockChangedMessage,
   stockFromMessage,
@@ -40,6 +43,16 @@ test('required product details, valid category and integer stock are enforced', 
     assert.notEqual(validate({ ...product, ...change }), '');
   }
   assert.equal(validate({ ...product, stock: 0 }), '');
+});
+
+test('a product can be saved without a photo; every image choice has a file', () => {
+  assert.equal(validate({ ...product, image: noProductImage }), '');
+  assert.notEqual(validate({ ...product, image: 'missing.jpg' }), '');
+  for (const image of productImages)
+    assert.ok(
+      existsSync(new URL(`../../public/assets/${image}`, import.meta.url)),
+      image,
+    );
 });
 
 test('removed IDs and serials cannot be reused; existing IDs are immutable', () => {
